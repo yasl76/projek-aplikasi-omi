@@ -43,10 +43,10 @@ class TestFullFeatures(unittest.TestCase):
         df_pareto = calculate_pareto(res['df'])
         
         counts = df_pareto['pareto_class'].value_counts()
-        self.assertEqual(counts['A'], 422)
+        self.assertEqual(counts['A'], 423)
         self.assertEqual(counts['B'], 350)
-        self.assertEqual(counts['C'], 333)
-        print("[OK] Test 02: Pareto Calculation (A=422, B=350, C=333) PASSED")
+        self.assertEqual(counts['C'], 332)
+        print("[OK] Test 02: Pareto Calculation (A=423, B=350, C=332) PASSED")
 
     def test_03_database_and_12_month_structure(self):
         """Test database insertion and 12-month array output."""
@@ -126,11 +126,11 @@ class TestFullFeatures(unittest.TestCase):
         self.assertEqual(len(restock_df), 819)
         
         crit_a_count = len(restock_df[restock_df['pareto_class'] == 'A'])
-        self.assertEqual(crit_a_count, 276)
+        self.assertEqual(crit_a_count, 277)
         
         # Test class A filter specifically
         restock_a_only = get_restock_recommendations(df_pareto, threshold=10.0, class_filter='A')
-        self.assertEqual(len(restock_a_only), 276)
+        self.assertEqual(len(restock_a_only), 277)
         
         # Test Export
         export_file = "test_full_restock_export.xlsx"

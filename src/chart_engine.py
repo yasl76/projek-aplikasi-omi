@@ -60,7 +60,7 @@ def format_rupiah(x, pos=None):
     else:
         return f'{x:.0f}'
 
-def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='DUAL', is_dark_mode=True):
+def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='DUAL', is_dark_mode=True, show_badges=True):
     """
     Renders 12-month sales trend from January to December with continuous line
     and month-specific Pareto class color markers and annotations.
@@ -108,7 +108,7 @@ def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='
         ax.text(0.5, 0.5, f"Belum ada data transaksi untuk barang ini di tahun {year}",
                 horizontalalignment='center', verticalalignment='center',
                 transform=ax.transAxes, color=muted_text, fontsize=11, fontweight='bold')
-        ax.set_title(f"{item_name}  —  Tren Kalender Jan s/d Des {year}  [Belum Ada Data]",
+        ax.set_title(f"{item_name}  —  Tren Bulanan {year}  [Belum Ada Data]",
                      color=text_color, fontsize=11.5, fontweight='bold', pad=12)
         fig.tight_layout()
         return fig
@@ -155,25 +155,28 @@ def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='
             lines.extend(line1)
             labels.append('Kuantitas Terjual (Pcs)')
             
-        # Scatter for active points with Pareto class colors
+        # Scatter for active points with Pareto class colors & glow effect
         if active_count > 0:
             ax1.scatter(active_indices, [qty_plot[i] for i in active_indices], 
-                        c=marker_colors, s=95, zorder=5, edgecolors='#FFFFFF', linewidth=1.5)
+                        c=marker_colors, s=150, alpha=0.25, zorder=4)
+            ax1.scatter(active_indices, [qty_plot[i] for i in active_indices], 
+                        c=marker_colors, s=80, zorder=5, edgecolors='#FFFFFF', linewidth=1.5)
             
         ax1.set_ylabel('Kuantitas Terjual (Pcs)', color=line_qty, fontsize=11, fontweight='bold')
         ax1.tick_params(axis='y', labelcolor=line_qty, labelsize=9)
         ax1.yaxis.set_major_locator(MaxNLocator(integer=True))
         ax1.set_ylim(bottom=0, top=max(max_qty * 1.25, 5.0))
         
-        # Annotations with Pareto class indicator
-        for idx in active_indices:
-            val = qty_plot[idx]
-            cls_letter = get_pareto_clean_class(yearly_trend[idx].get('pareto_class'))
-            pt_col = get_pareto_color(cls_letter)
-            formatted_qty = f"{val:,.0f}".replace(",", ".")
-            ax1.annotate(f"[{cls_letter}] {formatted_qty} Pcs", (idx, val), textcoords="offset points", 
-                         xytext=(0, 10), ha='center', fontsize=9, color=line_qty, fontweight='bold',
-                         bbox=dict(boxstyle="round,pad=0.25", fc=card_bg, ec=pt_col, lw=1.5, alpha=0.95))
+        # Annotations (optional, omitted by default for clean presentation)
+        if show_badges:
+            for idx in active_indices:
+                val = qty_plot[idx]
+                cls_letter = get_pareto_clean_class(yearly_trend[idx].get('pareto_class'))
+                pt_col = get_pareto_color(cls_letter)
+                formatted_qty = f"{val:,.0f}".replace(",", ".")
+                ax1.annotate(f"[{cls_letter}] {formatted_qty} Pcs", (idx, val), textcoords="offset points", 
+                             xytext=(0, 10), ha='center', fontsize=9, color=line_qty, fontweight='bold',
+                             bbox=dict(boxstyle="round,pad=0.25", fc=card_bg, ec=pt_col, lw=1.5, alpha=0.95))
 
     # 2. Mode SALES ONLY
     elif metric_mode == 'SALES':
@@ -184,24 +187,27 @@ def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='
             lines.extend(line1)
             labels.append('Nilai Penjualan (Rp)')
             
-        # Scatter for active points with Pareto class colors
+        # Scatter for active points with Pareto class colors & glow effect
         if active_count > 0:
             ax1.scatter(active_indices, [sales_plot[i] for i in active_indices], 
-                        c=marker_colors, s=95, zorder=5, edgecolors='#FFFFFF', linewidth=1.5)
+                        c=marker_colors, s=150, alpha=0.25, zorder=4)
+            ax1.scatter(active_indices, [sales_plot[i] for i in active_indices], 
+                        c=marker_colors, s=80, zorder=5, edgecolors='#FFFFFF', linewidth=1.5)
             
         ax1.set_ylabel('Nilai Penjualan (Rp)', color=line_sales, fontsize=11, fontweight='bold')
         ax1.yaxis.set_major_formatter(FuncFormatter(format_rupiah))
         ax1.tick_params(axis='y', labelcolor=line_sales, labelsize=9)
         ax1.set_ylim(bottom=0, top=max(max_sales * 1.25, 10000.0))
         
-        # Annotations with Pareto class indicator
-        for idx in active_indices:
-            val = sales_plot[idx]
-            cls_letter = get_pareto_clean_class(yearly_trend[idx].get('pareto_class'))
-            pt_col = get_pareto_color(cls_letter)
-            ax1.annotate(f"[{cls_letter}] Rp {format_rupiah(val)}", (idx, val), textcoords="offset points", 
-                         xytext=(0, 10), ha='center', fontsize=9, color=line_sales, fontweight='bold',
-                         bbox=dict(boxstyle="round,pad=0.25", fc=card_bg, ec=pt_col, lw=1.5, alpha=0.95))
+        # Annotations (optional, omitted by default for clean presentation)
+        if show_badges:
+            for idx in active_indices:
+                val = sales_plot[idx]
+                cls_letter = get_pareto_clean_class(yearly_trend[idx].get('pareto_class'))
+                pt_col = get_pareto_color(cls_letter)
+                ax1.annotate(f"[{cls_letter}] Rp {format_rupiah(val)}", (idx, val), textcoords="offset points", 
+                             xytext=(0, 10), ha='center', fontsize=9, color=line_sales, fontweight='bold',
+                             bbox=dict(boxstyle="round,pad=0.25", fc=card_bg, ec=pt_col, lw=1.5, alpha=0.95))
 
     # 3. Mode DUAL AXIS (Default)
     else:
@@ -212,10 +218,12 @@ def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='
             lines.extend(line1)
             labels.append('Penjualan (Rp)')
             
-        # Sales points with Pareto colors
+        # Sales points with Pareto colors & glow effect
         if active_count > 0:
             ax1.scatter(active_indices, [sales_plot[i] for i in active_indices], 
-                        c=marker_colors, s=85, zorder=5, edgecolors='#FFFFFF', linewidth=1.4)
+                        c=marker_colors, s=140, alpha=0.25, zorder=4)
+            ax1.scatter(active_indices, [sales_plot[i] for i in active_indices], 
+                        c=marker_colors, s=70, zorder=5, edgecolors='#FFFFFF', linewidth=1.5)
             
         ax1.set_ylabel('Penjualan (Rp)', color=line_sales, fontsize=10, fontweight='bold')
         ax1.yaxis.set_major_formatter(FuncFormatter(format_rupiah))
@@ -232,27 +240,30 @@ def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='
             
         if active_count > 0:
             ax2.scatter(active_indices, [qty_plot[i] for i in active_indices], 
-                        c=marker_colors, marker='^', s=85, zorder=5, edgecolors='#FFFFFF', linewidth=1.4)
+                        c=marker_colors, marker='^', s=130, alpha=0.25, zorder=4)
+            ax2.scatter(active_indices, [qty_plot[i] for i in active_indices], 
+                        c=marker_colors, marker='^', s=65, zorder=5, edgecolors='#FFFFFF', linewidth=1.4)
             
         ax2.set_ylabel('Qty (Pcs)', color=line_qty, fontsize=10, fontweight='bold')
         ax2.tick_params(axis='y', labelcolor=line_qty, labelsize=9)
         ax2.yaxis.set_major_locator(MaxNLocator(integer=True))
         ax2.set_ylim(bottom=0, top=max(max_qty * 1.32, 5.0))
         
-        # Annotations for both axes with ample vertical spacing
-        for idx in active_indices:
-            s_val = sales_plot[idx]
-            q_val = qty_plot[idx]
-            cls_letter = get_pareto_clean_class(yearly_trend[idx].get('pareto_class'))
-            pt_col = get_pareto_color(cls_letter)
-            formatted_q = f"{q_val:,.0f}".replace(",", ".")
-            ax1.annotate(f"[{cls_letter}] Rp {format_rupiah(s_val)}", (idx, s_val), textcoords="offset points", 
-                         xytext=(0, 13), ha='center', fontsize=8.5, color=line_sales, fontweight='bold',
-                         bbox=dict(boxstyle="round,pad=0.22", fc=card_bg, ec=pt_col, lw=1.4, alpha=0.95))
-            q_xytext = (0, 26) if q_val <= 0 else (0, -21)
-            ax2.annotate(f"{formatted_q} Pcs", (idx, q_val), textcoords="offset points", 
-                         xytext=q_xytext, ha='center', fontsize=8.5, color=line_qty, fontweight='bold',
-                         bbox=dict(boxstyle="round,pad=0.22", fc=card_bg, ec=pt_col, lw=1.2, alpha=0.95))
+        # Annotations for both axes (optional, omitted by default for clean presentation)
+        if show_badges:
+            for idx in active_indices:
+                s_val = sales_plot[idx]
+                q_val = qty_plot[idx]
+                cls_letter = get_pareto_clean_class(yearly_trend[idx].get('pareto_class'))
+                pt_col = get_pareto_color(cls_letter)
+                formatted_q = f"{q_val:,.0f}".replace(",", ".")
+                ax1.annotate(f"[{cls_letter}] Rp {format_rupiah(s_val)}", (idx, s_val), textcoords="offset points", 
+                             xytext=(0, 13), ha='center', fontsize=8.5, color=line_sales, fontweight='bold',
+                             bbox=dict(boxstyle="round,pad=0.22", fc=card_bg, ec=pt_col, lw=1.4, alpha=0.95))
+                q_xytext = (0, 26) if q_val <= 0 else (0, -21)
+                ax2.annotate(f"{formatted_q} Pcs", (idx, q_val), textcoords="offset points", 
+                             xytext=q_xytext, ha='center', fontsize=8.5, color=line_qty, fontweight='bold',
+                             bbox=dict(boxstyle="round,pad=0.22", fc=card_bg, ec=pt_col, lw=1.2, alpha=0.95))
 
     # X-Axis Styling
     ax1.set_xlim(-0.6, 11.6)
@@ -300,22 +311,15 @@ def render_12_month_trend(fig, yearly_trend, item_name, year=2026, metric_mode='
         top_ax.legend(legend_handles, legend_labels, loc='upper left', frameon=True, 
                       facecolor=bg_color, edgecolor=grid_color, labelcolor=text_color, fontsize=8.5)
     
-    # Title with class progression (e.g. Jun[B] -> Jul[C] -> Ags[A])
-    if active_count > 1:
-        progression = " -> ".join([f"{MONTH_LABELS[i]}[{get_pareto_clean_class(yearly_trend[i].get('pareto_class'))}]" for i in active_indices])
-        status_str = f"Evolusi: {progression}"
-    elif active_count == 1:
-        i = active_indices[0]
-        status_str = f"Data: {MONTH_LABELS[i]}[{get_pareto_clean_class(yearly_trend[i].get('pareto_class'))}]"
+    # Simplified Clean Title (f"{item_name}  —  Tren Bulanan {year}")
+    if active_count == 1:
         # Friendly watermark hint for single month
         ax1.text(0.5, 0.12, "Tips: Unggah laporan bulan lain untuk mengaktifkan garis tren pergerakan penjualan",
                  horizontalalignment='center', verticalalignment='center',
                  transform=ax1.transAxes, color=muted_text, fontsize=9.5, fontstyle='italic')
-    else:
-        status_str = "Belum Ada Laporan"
         
-    ax1.set_title(f"{item_name}  —  Tren Kalender Jan s/d Des {year}  [{status_str}]", 
-                  color=text_color, fontsize=11.5, fontweight='bold', pad=12)
+    ax1.set_title(f"{item_name}  —  Tren Bulanan {year}", 
+                  color=text_color, fontsize=12, fontweight='bold', pad=12)
                   
     fig.tight_layout()
     return fig

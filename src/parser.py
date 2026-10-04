@@ -35,6 +35,19 @@ def parse_excel_file(file_path):
             'total_sales': float
         }
     """
+    if not os.path.exists(file_path):
+        base_name = os.path.basename(file_path)
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        alt_paths = [
+            os.path.join(base_dir, 'data pareto', base_name),
+            os.path.join(base_dir, base_name),
+            os.path.join(os.getcwd(), 'data pareto', base_name),
+        ]
+        for ap in alt_paths:
+            if os.path.exists(ap):
+                file_path = ap
+                break
+
     ext = os.path.splitext(file_path)[1].lower()
     
     if ext == '.xls':

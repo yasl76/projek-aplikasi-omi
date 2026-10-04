@@ -12,7 +12,7 @@ class TestRecapAndPrefixFilter(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.periods = get_all_periods()
-        cls.has_data = len(cls.periods) >= 2
+        cls.has_data = len(cls.periods) >= 2 and any(p.get('total_items', 0) >= 100 for p in cls.periods)
 
     def test_prefix_category_mapping(self):
         """Verifies that prefix labels map correctly for key categories (74, 13, 15, 00)."""

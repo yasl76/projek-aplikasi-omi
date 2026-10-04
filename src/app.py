@@ -16,10 +16,10 @@ from src.database import (
     get_available_years, get_item_yearly_trend, delete_period, cleanup_corrupted_periods,
     get_distinct_plu_prefixes, get_periods_in_range
 )
-from src.chart_engine import render_12_month_trend
+from src.chart_engine import render_12_month_trend, format_rupiah
 from src.recommendation_engine import generate_trend_recommendation
 from src.recap_engine import calculate_multi_period_recap, export_multi_period_recap_excel
-from src.pb_engine import calculate_pb_recommendations, generate_whatsapp_summary, export_pb_excel
+from src.pb_engine import calculate_pb_recommendations, generate_whatsapp_summary, export_pb_excel, classify_retail_category
 
 class ParetoDesktopApp(ctk.CTk):
     def __init__(self):
@@ -51,20 +51,26 @@ class ParetoDesktopApp(ctk.CTk):
         self.selected_item_name = ""
         self.selected_item_plu = ""
         
-        # Pareto Filter variables
+        # Pareto Filter & Pagination variables
         self.trend_class_filter = 'ALL'
         self.trend_prefix_filter = 'ALL'
         self.trend_search_query = ''
         self.filtered_items_map = {}
         self.display_df = pd.DataFrame()
+        self.pareto_page = 1
+        self.pareto_page_size = 50
+        self.pareto_total_pages = 1
+        self.current_filtered_pareto_df = pd.DataFrame()
+        self.tree = None
 
         # Purchase Booking (PB) State
         self.pb_threshold = 10
-        self.pb_category_tab = 'ALL'
+        self.pb_category_tab = 'REGULER_DC'
         self.pb_class_filter = 'ALL'
         self.pb_urgency_filter = 'ALL'
         self.pb_search_query = ''
         self.pb_df = pd.DataFrame()
+        self.pb_tree = None
         self.pb_metrics = {
             'total_kritis': 0,
             'total_oos': 0,
@@ -374,44 +380,54 @@ class ParetoDesktopApp(ctk.CTk):
         )
         self.lbl_table_count.pack(side="right", padx=8, pady=6)
 
-        # 3.3 Main Pareto Ranking Table
+        # 3.3 Main Pareto Ranking List (Modern Card-Row Component)
         table_box = ctk.CTkFrame(self.view_pareto, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
         table_box.pack(fill="both", expand=True, padx=16, pady=(0, 10))
 
-        tree_frame = ctk.CTkFrame(table_box, corner_radius=6, fg_color="#0F172A", border_width=1, border_color="#334155")
-        tree_frame.pack(fill="both", expand=True, padx=8, pady=8)
+        # Header Strip
+        pareto_header = ctk.CTkFrame(table_box, height=32, corner_radius=6, fg_color="#0F172A", border_width=1, border_color="#334155")
+        pareto_header.pack(fill="x", padx=8, pady=(8, 4))
+        pareto_header.pack_propagate(False)
 
-        cols = ("rank", "plu", "name", "cls", "sold", "price", "sales", "cum_pct")
-        self.tree = ttk.Treeview(tree_frame, columns=cols, show="headings", selectmode="browse")
+        lbl_ph_left = ctk.CTkLabel(pareto_header, text="RANK  •  PRODUK, PLU & KELAS PARETO", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8")
+        lbl_ph_left.pack(side="left", padx=16)
 
-        self.tree.heading("rank", text="#")
-        self.tree.heading("plu", text="Kode PLU")
-        self.tree.heading("name", text="Nama Barang")
-        self.tree.heading("cls", text="Kelas")
-        self.tree.heading("sold", text="Qty Terjual")
-        self.tree.heading("price", text="Harga (Rp)")
-        self.tree.heading("sales", text="Total Omset (Rp)")
-        self.tree.heading("cum_pct", text="Kumulatif (%)")
+        lbl_ph_mid = ctk.CTkLabel(pareto_header, text="QTY TERJUAL  •  HARGA SATUAN", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8")
+        lbl_ph_mid.pack(side="left", padx=140)
 
-        self.tree.column("rank", width=50, anchor="center")
-        self.tree.column("plu", width=95, anchor="center")
-        self.tree.column("name", width=380, anchor="w")
-        self.tree.column("cls", width=85, anchor="center")
-        self.tree.column("sold", width=95, anchor="e")
-        self.tree.column("price", width=110, anchor="e")
-        self.tree.column("sales", width=145, anchor="e")
-        self.tree.column("cum_pct", width=110, anchor="e")
+        lbl_ph_right = ctk.CTkLabel(pareto_header, text="TOTAL OMSET  •  KUMULATIF  •  AKSI CEPAT", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8")
+        lbl_ph_right.pack(side="right", padx=18)
 
-        v_scroll = ttk.Scrollbar(tree_frame, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=v_scroll.set)
+        # Scrollable Card Rows Container
+        self.pareto_cards_scroll = ctk.CTkScrollableFrame(table_box, corner_radius=6, fg_color="#0B0F19")
+        self.pareto_cards_scroll.pack(fill="both", expand=True, padx=8, pady=(0, 6))
 
-        self.tree.pack(side="left", fill="both", expand=True, padx=(2, 0), pady=2)
-        v_scroll.pack(side="right", fill="y", padx=(0, 2), pady=2)
+        # Pagination & Controls Bar
+        self.pareto_page_bar = ctk.CTkFrame(table_box, height=36, corner_radius=6, fg_color="#0F172A", border_width=1, border_color="#334155")
+        self.pareto_page_bar.pack(fill="x", padx=8, pady=(0, 8))
+        self.pareto_page_bar.pack_propagate(False)
 
-        self.tree.tag_configure("class_a", foreground="#F87171", font=("Segoe UI", 10, "bold"))
-        self.tree.tag_configure("class_b", foreground="#FBBF24")
-        self.tree.tag_configure("class_c", foreground="#94A3B8")
-        self.tree.bind("<<TreeviewSelect>>", self._on_tree_row_selected)
+        self.lbl_pareto_page_info = ctk.CTkLabel(
+            self.pareto_page_bar, text="Menampilkan 0 barang",
+            font=ctk.CTkFont(size=11), text_color="#94A3B8"
+        )
+        self.lbl_pareto_page_info.pack(side="left", padx=14)
+
+        self.btn_pareto_next = ctk.CTkButton(
+            self.pareto_page_bar, text="Berikutnya ▶", width=95, height=26,
+            command=self._on_pareto_next_page,
+            font=ctk.CTkFont(size=11, weight="bold"), corner_radius=5,
+            fg_color="#1E293B", hover_color="#334155"
+        )
+        self.btn_pareto_next.pack(side="right", padx=(4, 12), pady=5)
+
+        self.btn_pareto_prev = ctk.CTkButton(
+            self.pareto_page_bar, text="◀ Sebelumnya", width=95, height=26,
+            command=self._on_pareto_prev_page,
+            font=ctk.CTkFont(size=11, weight="bold"), corner_radius=5,
+            fg_color="#1E293B", hover_color="#334155"
+        )
+        self.btn_pareto_prev.pack(side="right", padx=4, pady=5)
 
     def _create_kpi_card(self, parent, title, value, subtitle, text_accent, bar_accent):
         card = ctk.CTkFrame(parent, height=66, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
@@ -459,39 +475,39 @@ class ParetoDesktopApp(ctk.CTk):
         )
 
         # 4.2 Category Switcher Tab Bar
-        cat_bar = ctk.CTkFrame(self.view_pb, height=40, corner_radius=8, fg_color="#0F172A", border_width=1, border_color="#1E293B")
-        cat_bar.pack(fill="x", padx=16, pady=(4, 4))
+        cat_bar = ctk.CTkFrame(self.view_pb, height=44, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
+        cat_bar.pack(fill="x", padx=16, pady=(4, 6))
         cat_bar.pack_propagate(False)
 
         lbl_cat_title = ctk.CTkLabel(cat_bar, text="Kategori Pemesanan:", font=ctk.CTkFont(size=11, weight="bold"), text_color="#94A3B8")
-        lbl_cat_title.pack(side="left", padx=(12, 6), pady=5)
+        lbl_cat_title.pack(side="left", padx=(14, 6), pady=6)
 
         self.seg_pb_category = ctk.CTkSegmentedButton(
-            cat_bar, values=["🏢 Semua Fast Moving", "🏬 Reguler DC Indogrosir", "🍞 Khusus PLU 74 (Grosir/Roti)"],
+            cat_bar, values=["🏬 Order POS OMI (Reguler DC)", "🍞 Supplier Langsung (Monitoring Retur)", "🏢 Semua Fast Moving"],
             command=self._on_pb_category_changed,
             font=ctk.CTkFont(size=11, weight="bold"), height=30, corner_radius=6,
-            fg_color="#1E293B", selected_color="#2563EB", selected_hover_color="#1D4ED8"
+            fg_color="#0F172A", selected_color="#2563EB", selected_hover_color="#1D4ED8"
         )
-        self.seg_pb_category.set("🏢 Semua Fast Moving")
-        self.seg_pb_category.pack(side="left", padx=4, pady=5)
+        self.seg_pb_category.set("🏬 Order POS OMI (Reguler DC)")
+        self.seg_pb_category.pack(side="left", padx=4, pady=6)
 
         self.lbl_pb_category_summary = ctk.CTkLabel(
-            cat_bar, text="Reguler DC: 0 SKU  |  Khusus PLU 74: 0 SKU",
+            cat_bar, text="Reguler DC: 0 SKU  |  Supplier Langsung: 0 SKU",
             font=ctk.CTkFont(size=11, weight="bold"), text_color="#38BDF8"
         )
-        self.lbl_pb_category_summary.pack(side="right", padx=12, pady=5)
+        self.lbl_pb_category_summary.pack(side="right", padx=14, pady=6)
 
-        # 4.3 PB Toolbar (Controls, Slider, Filter Pills, Search)
+        # 4.3 PB Toolbar (Spacious Controls: Slider, Filters & Search)
         pb_toolbar = ctk.CTkFrame(self.view_pb, height=44, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
-        pb_toolbar.pack(fill="x", padx=16, pady=(4, 6))
+        pb_toolbar.pack(fill="x", padx=16, pady=(0, 6))
         pb_toolbar.pack_propagate(False)
 
         # Threshold Slider
-        lbl_th = ctk.CTkLabel(pb_toolbar, text="Ambang Batas:", font=ctk.CTkFont(size=11, weight="bold"), text_color="#94A3B8")
-        lbl_th.pack(side="left", padx=(12, 4), pady=6)
+        lbl_th = ctk.CTkLabel(pb_toolbar, text="Batas Stok:", font=ctk.CTkFont(size=11, weight="bold"), text_color="#94A3B8")
+        lbl_th.pack(side="left", padx=(14, 4), pady=6)
 
         self.pb_slider = ctk.CTkSlider(
-            pb_toolbar, from_=3, to=20, number_of_steps=17, width=110,
+            pb_toolbar, from_=3, to=20, number_of_steps=17, width=95,
             command=self._on_pb_slider_changed
         )
         self.pb_slider.set(10)
@@ -503,6 +519,9 @@ class ParetoDesktopApp(ctk.CTk):
         self.lbl_pb_slider_val.pack(side="left", padx=(2, 10), pady=6)
 
         # Urgency Filter
+        lbl_urg = ctk.CTkLabel(pb_toolbar, text="Urgensi:", font=ctk.CTkFont(size=11, weight="bold"), text_color="#94A3B8")
+        lbl_urg.pack(side="left", padx=(6, 2), pady=6)
+
         self.seg_pb_urgency = ctk.CTkSegmentedButton(
             pb_toolbar, values=["Semua", "🔴 Habis (OOS)", "🟠 Kritis (1-5)", "🟡 Menipis"],
             command=self._on_pb_urgency_changed,
@@ -513,6 +532,9 @@ class ParetoDesktopApp(ctk.CTk):
         self.seg_pb_urgency.pack(side="left", padx=4, pady=6)
 
         # Class Filter
+        lbl_cls = ctk.CTkLabel(pb_toolbar, text="Kelas:", font=ctk.CTkFont(size=11, weight="bold"), text_color="#94A3B8")
+        lbl_cls.pack(side="left", padx=(8, 2), pady=6)
+
         self.seg_pb_class = ctk.CTkSegmentedButton(
             pb_toolbar, values=["Semua Kelas", "Kelas A", "Kelas B", "Kelas C"],
             command=self._on_pb_class_filter_changed,
@@ -522,71 +544,43 @@ class ParetoDesktopApp(ctk.CTk):
         self.seg_pb_class.set("Semua Kelas")
         self.seg_pb_class.pack(side="left", padx=4, pady=6)
 
-        # Search Box
-        self.entry_pb_search = ctk.CTkEntry(
-            pb_toolbar, width=150, height=30, placeholder_text="Cari nama / PLU...",
-            corner_radius=6, fg_color="#0F172A", border_color="#334155"
-        )
-        self.entry_pb_search.pack(side="left", padx=(8, 4), pady=6)
-        self.entry_pb_search.bind("<KeyRelease>", self._on_pb_search_keyrelease)
-
-        # Action: Recalculate
+        # Action: Recalculate Button on right
         btn_recalc = ctk.CTkButton(
-            pb_toolbar, text="🔄 Hitung Ulang",
+            pb_toolbar, text="🔄 Hitung",
             command=self._refresh_pb_data,
             font=ctk.CTkFont(size=11, weight="bold"),
-            height=30, width=95, corner_radius=6,
+            height=28, width=75, corner_radius=6,
             fg_color="#334155", hover_color="#475569"
         )
-        btn_recalc.pack(side="right", padx=10, pady=6)
+        btn_recalc.pack(side="right", padx=(4, 12), pady=6)
 
-        # 4.4 PB Recommendation Table
+        # Search Box on right
+        self.entry_pb_search = ctk.CTkEntry(
+            pb_toolbar, width=160, height=28, placeholder_text="Cari nama / PLU...",
+            corner_radius=6, fg_color="#0F172A", border_color="#334155"
+        )
+        self.entry_pb_search.pack(side="right", padx=4, pady=6)
+        self.entry_pb_search.bind("<KeyRelease>", self._on_pb_search_keyrelease)
+
+        # 4.4 PB Recommendation Card-Row List Container
         pb_table_box = ctk.CTkFrame(self.view_pb, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
         pb_table_box.pack(fill="both", expand=True, padx=16, pady=(0, 6))
 
-        pb_tree_frame = ctk.CTkFrame(pb_table_box, corner_radius=6, fg_color="#0F172A", border_width=1, border_color="#334155")
-        pb_tree_frame.pack(fill="both", expand=True, padx=8, pady=8)
+        pb_header_frame = ctk.CTkFrame(pb_table_box, height=32, corner_radius=6, fg_color="#0F172A", border_width=1, border_color="#334155")
+        pb_header_frame.pack(fill="x", padx=8, pady=(8, 4))
+        pb_header_frame.pack_propagate(False)
 
-        pb_cols = ("no", "plu", "name", "cls", "cat", "stk", "pkm", "sold", "str", "price", "order", "cost", "status")
-        self.pb_tree = ttk.Treeview(pb_tree_frame, columns=pb_cols, show="headings", selectmode="browse")
+        lbl_pb_h_left = ctk.CTkLabel(pb_header_frame, text="URGENSI  •  DESKRIPSI PRODUK & KODE PLU", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8")
+        lbl_pb_h_left.pack(side="left", padx=16)
 
-        self.pb_tree.heading("no", text="#")
-        self.pb_tree.heading("plu", text="Kode PLU")
-        self.pb_tree.heading("name", text="Deskripsi Barang")
-        self.pb_tree.heading("cls", text="Kelas")
-        self.pb_tree.heading("cat", text="Kategori")
-        self.pb_tree.heading("stk", text="Sisa Stok")
-        self.pb_tree.heading("pkm", text="PKM")
-        self.pb_tree.heading("sold", text="Terjual")
-        self.pb_tree.heading("str", text="STR (%)")
-        self.pb_tree.heading("price", text="Harga (Rp)")
-        self.pb_tree.heading("order", text="Rekomendasi (Pcs)")
-        self.pb_tree.heading("cost", text="Est. Biaya (Rp)")
-        self.pb_tree.heading("status", text="Status Urgensi")
+        lbl_pb_h_mid = ctk.CTkLabel(pb_header_frame, text="STOK  •  PKM  •  TERJUAL  •  DOH  •  STR", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8")
+        lbl_pb_h_mid.pack(side="left", padx=120)
 
-        self.pb_tree.column("no", width=38, anchor="center")
-        self.pb_tree.column("plu", width=85, anchor="center")
-        self.pb_tree.column("name", width=270, anchor="w")
-        self.pb_tree.column("cls", width=60, anchor="center")
-        self.pb_tree.column("cat", width=110, anchor="center")
-        self.pb_tree.column("stk", width=70, anchor="e")
-        self.pb_tree.column("pkm", width=65, anchor="e")
-        self.pb_tree.column("sold", width=65, anchor="e")
-        self.pb_tree.column("str", width=75, anchor="e")
-        self.pb_tree.column("price", width=95, anchor="e")
-        self.pb_tree.column("order", width=130, anchor="e")
-        self.pb_tree.column("cost", width=115, anchor="e")
-        self.pb_tree.column("status", width=125, anchor="center")
+        lbl_pb_h_right = ctk.CTkLabel(pb_header_frame, text="REKOMENDASI ORDER POS  •  ESTIMASI MODAL  •  AKSI", font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8")
+        lbl_pb_h_right.pack(side="right", padx=18)
 
-        pb_v_scroll = ttk.Scrollbar(pb_tree_frame, orient="vertical", command=self.pb_tree.yview)
-        self.pb_tree.configure(yscrollcommand=pb_v_scroll.set)
-
-        self.pb_tree.pack(side="left", fill="both", expand=True, padx=(2, 0), pady=2)
-        pb_v_scroll.pack(side="right", fill="y", padx=(0, 2), pady=2)
-
-        self.pb_tree.tag_configure("pb_oos", foreground="#FCA5A5", font=("Segoe UI", 10, "bold"))
-        self.pb_tree.tag_configure("pb_kritis", foreground="#FCD34D")
-        self.pb_tree.tag_configure("pb_menipis", foreground="#94A3B8")
+        self.pb_cards_scroll = ctk.CTkScrollableFrame(pb_table_box, corner_radius=6, fg_color="#0B0F19")
+        self.pb_cards_scroll.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
         # 4.4 Bottom Action Bar (Export & Copy to WA)
         pb_action_bar = ctk.CTkFrame(self.view_pb, height=44, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
@@ -707,6 +701,22 @@ class ParetoDesktopApp(ctk.CTk):
         self.canvas = FigureCanvasTkAgg(self.fig, master=self.chart_frame)
         self.canvas.get_tk_widget().pack(fill="both", expand=True, padx=4, pady=4)
 
+        # Monthly Summary Strip under chart canvas
+        self.monthly_strip_frame = ctk.CTkFrame(self.chart_frame, height=92, fg_color="#1E293B", corner_radius=8, border_width=1, border_color="#334155")
+        self.monthly_strip_frame.pack(side="bottom", fill="x", padx=6, pady=(0, 6))
+        self.monthly_strip_frame.pack_propagate(False)
+
+        lbl_strip_title = ctk.CTkLabel(
+            self.monthly_strip_frame, text="📅 Ringkasan Transaksi Bulanan:",
+            font=ctk.CTkFont(size=10, weight="bold"), text_color="#94A3B8"
+        )
+        lbl_strip_title.pack(anchor="w", padx=12, pady=(5, 1))
+
+        self.monthly_cards_container = ctk.CTkScrollableFrame(
+            self.monthly_strip_frame, orientation="horizontal", height=58, fg_color="transparent"
+        )
+        self.monthly_cards_container.pack(fill="x", padx=6, pady=(0, 5))
+
         # Right: Recommendation Card (~35% width)
         self.rec_card = ctk.CTkFrame(content_row, width=380, fg_color="#0F172A", corner_radius=8, border_width=1, border_color="#334155")
         self.rec_card.pack(side="right", fill="y", padx=0)
@@ -738,8 +748,13 @@ class ParetoDesktopApp(ctk.CTk):
         )
         self.lbl_rec_body.pack(fill="x", padx=14, pady=(2, 6))
 
-        render_12_month_trend(self.fig, [], "")
+        render_12_month_trend(self.fig, [], "", show_badges=False)
         self.canvas.draw()
+        lbl_init_strip = ctk.CTkLabel(
+            self.monthly_cards_container, text="Pilih barang dari daftar untuk melihat rincian performa bulanan.",
+            font=ctk.CTkFont(size=11), text_color="#64748B"
+        )
+        lbl_init_strip.pack(padx=10, pady=8)
 
     # =============================================================
     # 6. VIEW 4: SINKRONISASI VPS & DATABASE TOOLS
@@ -936,8 +951,16 @@ class ParetoDesktopApp(ctk.CTk):
         self.item_combo.set("Pilih barang...")
         self.lbl_trend_count.configure(text="(0 barang)")
         self.fig.clear()
-        render_12_month_trend(self.fig, [], "")
+        render_12_month_trend(self.fig, [], "", show_badges=False)
         self.canvas.draw()
+        if hasattr(self, 'monthly_cards_container'):
+            for child in self.monthly_cards_container.winfo_children():
+                child.destroy()
+            lbl_empty = ctk.CTkLabel(
+                self.monthly_cards_container, text="Belum ada data laporan yang dimuat.",
+                font=ctk.CTkFont(size=11), text_color="#64748B"
+            )
+            lbl_empty.pack(padx=10, pady=8)
         self.lbl_rec_badge.configure(text="ANALISIS PARETO", fg_color="#0284C7")
         self.lbl_rec_headline.configure(text="Belum ada data laporan yang dimuat")
         self.lbl_rec_body.configure(text="Silakan klik tombol '+ Unggah Excel POS' untuk memasukkan laporan penjualan.")
@@ -1097,61 +1120,223 @@ class ParetoDesktopApp(ctk.CTk):
             self.lbl_item_stats.configure(text="Qty Terjual: - | Omset: - | Kontribusi: -")
             self._refresh_trend_chart_and_recommendation()
 
-    def _render_table_rows(self, df):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
-            
-        if df.empty:
+    def _copy_plu_to_clipboard(self, plu, btn=None):
+        if not plu:
             return
-            
-        for _, r in df.iterrows():
+        p_str = str(plu).strip()
+        self.clipboard_clear()
+        self.clipboard_append(p_str)
+        if btn:
+            orig_text = btn.cget("text")
+            btn.configure(text="✓ Disalin!", fg_color="#059669")
+            def revert():
+                try:
+                    btn.configure(text=orig_text, fg_color="#1E293B")
+                except Exception:
+                    pass
+            self.after(1400, revert)
+
+    def _select_item_and_show_trend(self, plu, name):
+        plu_str = str(plu).strip()
+        name_str = str(name).strip()
+        found_target = None
+        for d_str, r in self.filtered_items_map.items():
+            if str(r.get('plu', '')).strip() == plu_str or str(r.get('name', '')).strip() == name_str:
+                found_target = d_str
+                break
+        if not found_target:
+            found_target = f"[{plu_str}] {name_str}"
+            matching = self.current_df[
+                (self.current_df['plu'].astype(str).str.strip() == plu_str) | 
+                (self.current_df['name'].astype(str).str.strip() == name_str)
+            ]
+            if not matching.empty:
+                r = matching.iloc[0]
+                cls = str(r.get('pareto_class', 'C')).strip()
+                found_target = f"[{plu_str}] {name_str}  (Kelas {cls})"
+                self.filtered_items_map[found_target] = r
+
+        if found_target:
+            self.item_combo.set(found_target)
+            self._on_item_combo_selected(found_target)
+        self._switch_view('TREND')
+
+    def _render_table_rows(self, df):
+        self.current_filtered_pareto_df = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
+        self.pareto_page = 1
+        self._render_pareto_cards()
+
+    def _on_pareto_prev_page(self):
+        if self.pareto_page > 1:
+            self.pareto_page -= 1
+            self._render_pareto_cards()
+
+    def _on_pareto_next_page(self):
+        if self.pareto_page < self.pareto_total_pages:
+            self.pareto_page += 1
+            self._render_pareto_cards()
+
+    def _render_pareto_cards(self):
+        if not hasattr(self, 'pareto_cards_scroll'):
+            return
+
+        for child in self.pareto_cards_scroll.winfo_children():
+            child.destroy()
+
+        df = self.current_filtered_pareto_df
+        total_items = len(df)
+        if df.empty:
+            lbl_empty = ctk.CTkLabel(
+                self.pareto_cards_scroll,
+                text="Tidak ada barang yang cocok dengan filter atau belum ada data periode yang dimuat.",
+                font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+                text_color="#64748B"
+            )
+            lbl_empty.pack(pady=40)
+            if hasattr(self, 'lbl_pareto_page_info'):
+                self.lbl_pareto_page_info.configure(text="Menampilkan 0 barang")
+            if hasattr(self, 'btn_pareto_prev'):
+                self.btn_pareto_prev.configure(state="disabled")
+            if hasattr(self, 'btn_pareto_next'):
+                self.btn_pareto_next.configure(state="disabled")
+            return
+
+        self.pareto_total_pages = max(1, (total_items + self.pareto_page_size - 1) // self.pareto_page_size)
+        self.pareto_page = max(1, min(self.pareto_page, self.pareto_total_pages))
+
+        start_idx = (self.pareto_page - 1) * self.pareto_page_size
+        end_idx = min(start_idx + self.pareto_page_size, total_items)
+        df_page = df.iloc[start_idx:end_idx]
+
+        if hasattr(self, 'lbl_pareto_page_info'):
+            self.lbl_pareto_page_info.configure(
+                text=f"Halaman {self.pareto_page} dari {self.pareto_total_pages} (Barang #{start_idx + 1} - #{end_idx} dari {total_items:,})".replace(",", ".")
+            )
+        if hasattr(self, 'btn_pareto_prev'):
+            self.btn_pareto_prev.configure(state="normal" if self.pareto_page > 1 else "disabled")
+        if hasattr(self, 'btn_pareto_next'):
+            self.btn_pareto_next.configure(state="normal" if self.pareto_page < self.pareto_total_pages else "disabled")
+
+        for _, r in df_page.iterrows():
             cls = str(r.get('pareto_class', 'C')).strip()
-            tag = "class_a" if cls == 'A' else ("class_b" if cls == 'B' else "class_c")
-            
-            rank = int(r.get('rank_no', 0))
-            sold = float(r.get('qty_sold', 0))
-            price = float(r.get('unit_price', 0))
-            sales = float(r.get('sales_amount', 0))
-            cum_pct = float(r.get('cum_pct', 0))
-            
-            self.tree.insert("", "end", values=(
-                f"#{rank}",
-                str(r.get('plu', '')),
-                str(r.get('name', '')),
-                f"Kelas {cls}",
-                f"{sold:,.0f}".replace(",", "."),
-                f"{price:,.0f}".replace(",", "."),
-                f"{sales:,.0f}".replace(",", "."),
-                f"{cum_pct:.2f}%"
-            ), tags=(tag,))
+            rank = int(pd.to_numeric(r.get('rank_no', 0), errors='coerce') or 0)
+            sold = float(pd.to_numeric(r.get('qty_sold', 0), errors='coerce') or 0)
+            price = float(pd.to_numeric(r.get('unit_price', 0), errors='coerce') or 0)
+            sales = float(pd.to_numeric(r.get('sales_amount', 0), errors='coerce') or 0)
+            cum_pct = float(pd.to_numeric(r.get('cum_pct', 0), errors='coerce') or 0)
+            plu_val = str(r.get('plu', '')).strip()
+            name_val = str(r.get('name', '')).strip()
+
+            rank_col = "#DC2626" if cls == 'A' else ("#D97706" if cls == 'B' else "#475569")
+
+            card = ctk.CTkFrame(self.pareto_cards_scroll, height=56, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
+            card.pack(fill="x", padx=4, pady=3)
+            card.pack_propagate(False)
+
+            # Left Zone: Rank + Product & Badges
+            left_f = ctk.CTkFrame(card, fg_color="transparent")
+            left_f.pack(side="left", fill="y", padx=(12, 4), pady=6)
+
+            lbl_rk = ctk.CTkLabel(
+                left_f, text=f"#{rank}", width=38, height=24, corner_radius=4,
+                fg_color=rank_col, text_color="#FFFFFF",
+                font=ctk.CTkFont(size=10, weight="bold")
+            )
+            lbl_rk.pack(side="left", padx=(0, 10))
+
+            info_f = ctk.CTkFrame(left_f, fg_color="transparent")
+            info_f.pack(side="left", fill="y")
+
+            lbl_nm = ctk.CTkLabel(
+                info_f, text=name_val, font=ctk.CTkFont(size=11, weight="bold"),
+                text_color="#F8FAFC", anchor="w"
+            )
+            lbl_nm.pack(anchor="w")
+
+            badges_f = ctk.CTkFrame(info_f, fg_color="transparent")
+            badges_f.pack(anchor="w", pady=(1, 0))
+
+            lbl_p = ctk.CTkLabel(
+                badges_f, text=f"PLU {plu_val}", font=ctk.CTkFont(size=9, weight="bold"),
+                fg_color="#0F172A", text_color="#94A3B8", corner_radius=3, padx=5, pady=1
+            )
+            lbl_p.pack(side="left", padx=(0, 4))
+
+            lbl_c = ctk.CTkLabel(
+                badges_f, text=f"Kelas {cls}", font=ctk.CTkFont(size=9, weight="bold"),
+                fg_color=rank_col, text_color="#FFFFFF", corner_radius=3, padx=5, pady=1
+            )
+            lbl_c.pack(side="left", padx=(0, 4))
+
+            dept_cat = classify_retail_category(name_val, plu_val)
+            dept_map = {
+                'BEVERAGES': '🥤 Minuman',
+                'SEMBAKO': '🍳 Sembako',
+                'SNACK': '🍟 Snack',
+                'PERSONAL_CARE': '🧼 Perawatan',
+                'TOBACCO': '🚬 Rokok',
+                'FRESH_BAKERY': '🍞 Roti / Fresh',
+                'GENERAL': '📦 Umum'
+            }
+            dept_txt = dept_map.get(dept_cat, '📦 Umum')
+            lbl_dp = ctk.CTkLabel(
+                badges_f, text=dept_txt, font=ctk.CTkFont(size=9),
+                fg_color="#0F172A", text_color="#CBD5E1", corner_radius=3, padx=5, pady=1
+            )
+            lbl_dp.pack(side="left")
+
+            # Center Zone: Sold & Price
+            mid_f = ctk.CTkFrame(card, fg_color="transparent")
+            mid_f.pack(side="left", fill="y", padx=24, pady=6)
+
+            lbl_sd = ctk.CTkLabel(
+                mid_f, text=f"Terjual: {sold:,.0f} Pcs".replace(",", "."),
+                font=ctk.CTkFont(size=11, weight="bold"), text_color="#E2E8F0", anchor="w"
+            )
+            lbl_sd.pack(anchor="w")
+
+            lbl_pr = ctk.CTkLabel(
+                mid_f, text=f"Harga: Rp {price:,.0f}".replace(",", "."),
+                font=ctk.CTkFont(size=10), text_color="#94A3B8", anchor="w"
+            )
+            lbl_pr.pack(anchor="w")
+
+            # Right Zone: Omset + Actions
+            right_f = ctk.CTkFrame(card, fg_color="transparent")
+            right_f.pack(side="right", fill="y", padx=(4, 12), pady=6)
+
+            btn_cp = ctk.CTkButton(
+                right_f, text="📋 Salin", width=58, height=26, corner_radius=5,
+                font=ctk.CTkFont(size=10, weight="bold"), fg_color="#1E293B",
+                hover_color="#334155", border_width=1, border_color="#475569"
+            )
+            btn_cp.configure(command=lambda p=plu_val, b=btn_cp: self._copy_plu_to_clipboard(p, b))
+            btn_cp.pack(side="right", padx=(4, 0))
+
+            btn_tr = ctk.CTkButton(
+                right_f, text="📈 Tren", width=58, height=26, corner_radius=5,
+                font=ctk.CTkFont(size=10, weight="bold"), fg_color="#2563EB", hover_color="#1D4ED8"
+            )
+            btn_tr.configure(command=lambda p=plu_val, n=name_val: self._select_item_and_show_trend(p, n))
+            btn_tr.pack(side="right", padx=(4, 4))
+
+            omset_f = ctk.CTkFrame(right_f, fg_color="transparent")
+            omset_f.pack(side="right", padx=(0, 12))
+
+            lbl_sa = ctk.CTkLabel(
+                omset_f, text=f"Rp {sales:,.0f}".replace(",", "."),
+                font=ctk.CTkFont(size=12, weight="bold"), text_color="#38BDF8", anchor="e"
+            )
+            lbl_sa.pack(anchor="e")
+
+            lbl_cm = ctk.CTkLabel(
+                omset_f, text=f"Kum: {cum_pct:.1f}%", font=ctk.CTkFont(size=10),
+                text_color="#94A3B8", anchor="e"
+            )
+            lbl_cm.pack(anchor="e")
 
     def _on_tree_row_selected(self, event=None):
-        selected_rows = self.tree.selection()
-        if not selected_rows:
-            return
-            
-        item_vals = self.tree.item(selected_rows[0], "values")
-        if not item_vals or len(item_vals) < 3:
-            return
-            
-        plu = str(item_vals[1]).strip()
-        name = str(item_vals[2]).strip()
-        cls = str(item_vals[3]).replace("Kelas", "").strip()
-        
-        target_display = f"[{plu}] {name}  (Kelas {cls})"
-        if target_display in self.filtered_items_map:
-            self.item_combo.set(target_display)
-            self._on_item_combo_selected(target_display)
-        else:
-            matching_rows = self.current_df[
-                (self.current_df['plu'].astype(str).str.strip() == plu) | 
-                (self.current_df['name'].astype(str).str.strip() == name)
-            ]
-            if not matching_rows.empty:
-                r = matching_rows.iloc[0]
-                self.filtered_items_map[target_display] = r
-                self.item_combo.set(target_display)
-                self._on_item_combo_selected(target_display)
+        pass
 
     def _on_pareto_search_keyrelease(self, event=None):
         self.trend_search_query = self.entry_search_pareto.get().strip()
@@ -1213,39 +1398,144 @@ class ParetoDesktopApp(ctk.CTk):
         # Update Category Tab Summary Badge
         if hasattr(self, 'lbl_pb_category_summary'):
             self.lbl_pb_category_summary.configure(
-                text=f"Reguler DC: {self.pb_metrics.get('total_reguler_dc', 0)} SKU  |  Khusus PLU 74: {self.pb_metrics.get('total_plu_74', 0)} SKU"
+                text=f"Reguler DC: {self.pb_metrics.get('total_reguler_dc', 0)} SKU  |  Supplier Langsung: {self.pb_metrics.get('total_plu_74', 0)} SKU"
             )
 
-        # Render PB Table Rows
-        for item in self.pb_tree.get_children():
-            self.pb_tree.delete(item)
+        # Render PB Card Rows
+        if hasattr(self, 'pb_cards_scroll'):
+            for child in self.pb_cards_scroll.winfo_children():
+                child.destroy()
 
-        if not self.pb_df.empty:
-            for _, r in self.pb_df.iterrows():
-                u_lvl = int(r.get('urgency_level', 3))
-                tag = "pb_oos" if u_lvl == 1 else ("pb_kritis" if u_lvl == 2 else "pb_menipis")
+            if self.pb_df.empty:
+                lbl_empty = ctk.CTkLabel(
+                    self.pb_cards_scroll,
+                    text="Tidak ada item rekomendasi pemesanan untuk filter ini.",
+                    font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+                    text_color="#64748B"
+                )
+                lbl_empty.pack(pady=40)
+            else:
+                for _, r in self.pb_df.iterrows():
+                    u_lvl = int(r.get('urgency_level', 3))
+                    if u_lvl == 1:
+                        urg_col = "#7F1D1D"
+                        urg_txt = "#FCA5A5"
+                        urg_lbl = "🔴 HABIS (OOS)"
+                    elif u_lvl == 2:
+                        urg_col = "#78350F"
+                        urg_txt = "#FCD34D"
+                        urg_lbl = "🟠 SANGAT KRITIS"
+                    else:
+                        urg_col = "#1E3A5F"
+                        urg_txt = "#93C5FD"
+                        urg_lbl = "🟡 MENIPIS"
 
-                stk_val = float(r.get('qty_stock', 0))
-                stk_str = f"{int(stk_val)}" if stk_val.is_integer() else f"{stk_val:.1f}"
-                str_val = f"{float(r.get('str_pct', 0)):.0f}%"
-                dept = r.get('retail_dept', 'Umum')
-                cat_name = f"{dept} (Fresh)" if r.get('category_type') == 'PLU_74' else dept
+                    stk_val = float(r.get('qty_stock', 0))
+                    stk_str = f"{int(stk_val)}" if stk_val.is_integer() else f"{stk_val:.1f}"
+                    pkm_val = int(r.get('pkm', 0))
+                    sold_val = int(r.get('qty_sold', 0))
+                    str_pct = float(r.get('str_pct', 0))
+                    doh_val = float(r.get('doh_days', 0))
+                    order_units = int(r.get('rekomendasi_order', 0))
+                    est_biaya = float(r.get('estimasi_biaya', 0))
 
-                self.pb_tree.insert("", "end", values=(
-                    str(r.get('no', '')),
-                    str(r.get('plu', '')),
-                    str(r.get('name', '')),
-                    f"Kelas {r.get('pareto_class', 'C')}",
-                    cat_name,
-                    stk_str,
-                    f"{int(r.get('pkm', 0))}",
-                    f"{int(r.get('qty_sold', 0))}",
-                    str_val,
-                    f"{int(r.get('unit_price', 0)):,}".replace(",", "."),
-                    f"{int(r.get('rekomendasi_order', 0)):,}".replace(",", "."),
-                    f"{int(r.get('estimasi_biaya', 0)):,}".replace(",", "."),
-                    str(r.get('status_urgensi', ''))
-                ), tags=(tag,))
+                    plu_val = str(r.get('plu', '')).strip()
+                    name_val = str(r.get('name', '')).strip()
+                    cls = str(r.get('pareto_class', 'C')).strip()
+                    cls_col = "#DC2626" if cls == 'A' else ("#D97706" if cls == 'B' else "#475569")
+                    dept = r.get('retail_dept', 'Umum')
+
+                    card = ctk.CTkFrame(self.pb_cards_scroll, height=64, corner_radius=8, fg_color="#1E293B", border_width=1, border_color="#334155")
+                    card.pack(fill="x", padx=4, pady=3)
+                    card.pack_propagate(False)
+
+                    # Left Zone
+                    left_f = ctk.CTkFrame(card, fg_color="transparent")
+                    left_f.pack(side="left", fill="y", padx=(12, 4), pady=5)
+
+                    badge_urg = ctk.CTkLabel(
+                        left_f, text=urg_lbl, width=95, height=22, corner_radius=4,
+                        fg_color=urg_col, text_color=urg_txt, font=ctk.CTkFont(size=9, weight="bold")
+                    )
+                    badge_urg.pack(side="left", padx=(0, 8))
+
+                    info_f = ctk.CTkFrame(left_f, fg_color="transparent")
+                    info_f.pack(side="left", fill="y")
+
+                    lbl_name = ctk.CTkLabel(info_f, text=name_val, font=ctk.CTkFont(size=11, weight="bold"), text_color="#F8FAFC", anchor="w")
+                    lbl_name.pack(anchor="w")
+
+                    badges_f = ctk.CTkFrame(info_f, fg_color="transparent")
+                    badges_f.pack(anchor="w", pady=(1, 0))
+
+                    lbl_plu = ctk.CTkLabel(badges_f, text=f"PLU {plu_val}", font=ctk.CTkFont(size=9, weight="bold"), fg_color="#0F172A", text_color="#94A3B8", corner_radius=3, padx=5, pady=1)
+                    lbl_plu.pack(side="left", padx=(0, 4))
+
+                    lbl_cls = ctk.CTkLabel(badges_f, text=f"Kelas {cls}", font=ctk.CTkFont(size=9, weight="bold"), fg_color=cls_col, text_color="#FFFFFF", corner_radius=3, padx=5, pady=1)
+                    lbl_cls.pack(side="left", padx=(0, 4))
+
+                    cat_icon_map = {
+                        'Minuman': '🥤 Minuman',
+                        'Sembako': '🍳 Sembako',
+                        'Snack': '🍟 Snack',
+                        'Personal Care': '🧼 Perawatan',
+                        'Rokok': '🚬 Rokok',
+                        'Fresh / Roti': '🍞 Fresh / Roti',
+                        'Umum': '📦 Umum'
+                    }
+                    cat_label = cat_icon_map.get(dept, f"📦 {dept}")
+                    lbl_dept = ctk.CTkLabel(badges_f, text=cat_label, font=ctk.CTkFont(size=9), fg_color="#0F172A", text_color="#CBD5E1", corner_radius=3, padx=5, pady=1)
+                    lbl_dept.pack(side="left")
+
+                    # Center Zone
+                    mid_f = ctk.CTkFrame(card, fg_color="transparent")
+                    mid_f.pack(side="left", fill="y", padx=18, pady=5)
+
+                    stk_col = "#EF4444" if stk_val <= 0 else ("#F59E0B" if stk_val <= 5 else "#F8FAFC")
+                    line1_f = ctk.CTkFrame(mid_f, fg_color="transparent")
+                    line1_f.pack(anchor="w")
+
+                    lbl_stk = ctk.CTkLabel(line1_f, text=f"Stok: {stk_str} Pcs", font=ctk.CTkFont(size=10, weight="bold"), text_color=stk_col)
+                    lbl_stk.pack(side="left", padx=(0, 6))
+
+                    lbl_pkm = ctk.CTkLabel(line1_f, text=f"| PKM: {pkm_val}", font=ctk.CTkFont(size=10), text_color="#94A3B8")
+                    lbl_pkm.pack(side="left", padx=(0, 6))
+
+                    lbl_sold = ctk.CTkLabel(line1_f, text=f"| Terjual: {sold_val}", font=ctk.CTkFont(size=10), text_color="#E2E8F0")
+                    lbl_sold.pack(side="left")
+
+                    line2_f = ctk.CTkFrame(mid_f, fg_color="transparent")
+                    line2_f.pack(anchor="w", pady=(1, 0))
+
+                    doh_col = "#F87171" if doh_val <= 3.0 else "#94A3B8"
+                    lbl_doh = ctk.CTkLabel(line2_f, text=f"DOH: {doh_val:.1f} Hari", font=ctk.CTkFont(size=10), text_color=doh_col)
+                    lbl_doh.pack(side="left", padx=(0, 8))
+
+                    str_col = "#34D399" if str_pct >= 80 else "#94A3B8"
+                    lbl_str = ctk.CTkLabel(line2_f, text=f"STR: {str_pct:.0f}%", font=ctk.CTkFont(size=10, weight="bold"), text_color=str_col)
+                    lbl_str.pack(side="left")
+
+                    # Right Zone
+                    right_f = ctk.CTkFrame(card, fg_color="transparent")
+                    right_f.pack(side="right", fill="y", padx=(4, 12), pady=5)
+
+                    btn_cp = ctk.CTkButton(
+                        right_f, text="📋 Salin PLU", width=82, height=28, corner_radius=6,
+                        font=ctk.CTkFont(size=10, weight="bold"), fg_color="#1E293B",
+                        hover_color="#334155", border_width=1, border_color="#475569"
+                    )
+                    btn_cp.configure(command=lambda p=plu_val, b=btn_cp: self._copy_plu_to_clipboard(p, b))
+                    btn_cp.pack(side="right", padx=(8, 0))
+
+                    rec_box = ctk.CTkFrame(right_f, width=130, height=44, corner_radius=6, fg_color="#064E3B", border_width=1, border_color="#059669")
+                    rec_box.pack(side="right", padx=(0, 2))
+                    rec_box.pack_propagate(False)
+
+                    lbl_ord = ctk.CTkLabel(rec_box, text=f"Order: {order_units:,} Pcs".replace(",", "."), font=ctk.CTkFont(size=11, weight="bold"), text_color="#34D399")
+                    lbl_ord.pack(anchor="center", pady=(3, 0))
+
+                    lbl_cost = ctk.CTkLabel(rec_box, text=f"Rp {int(est_biaya):,}".replace(",", "."), font=ctk.CTkFont(size=10), text_color="#A7F3D0")
+                    lbl_cost.pack(anchor="center", pady=(0, 3))
 
         cat_title = self.seg_pb_category.get() if hasattr(self, 'seg_pb_category') else "Semua Barang"
         self.lbl_pb_count.configure(
@@ -1259,18 +1549,20 @@ class ParetoDesktopApp(ctk.CTk):
         self.card_pb_units.lbl_val.configure(text="0 Pcs")
         self.card_pb_budget.lbl_val.configure(text="Rp 0")
         if hasattr(self, 'lbl_pb_category_summary'):
-            self.lbl_pb_category_summary.configure(text="Reguler DC: 0 SKU  |  Khusus PLU 74: 0 SKU")
-        for item in self.pb_tree.get_children():
-            self.pb_tree.delete(item)
+            self.lbl_pb_category_summary.configure(text="Reguler DC: 0 SKU  |  Supplier Langsung: 0 SKU")
+        if hasattr(self, 'pb_cards_scroll'):
+            for child in self.pb_cards_scroll.winfo_children():
+                child.destroy()
         self.lbl_pb_count.configure(text="Belum ada data periode yang dimuat")
 
     def _on_pb_category_changed(self, value):
-        mapping = {
-            "🏢 Semua Fast Moving": "ALL",
-            "🏬 Reguler DC Indogrosir": "REGULER_DC",
-            "🍞 Khusus PLU 74 (Grosir/Roti)": "PLU_74"
-        }
-        self.pb_category_tab = mapping.get(value, "ALL")
+        val = str(value).lower()
+        if "reguler" in val or "dc" in val:
+            self.pb_category_tab = 'REGULER_DC'
+        elif "74" in val or "supplier" in val or "roti" in val:
+            self.pb_category_tab = 'PLU_74'
+        else:
+            self.pb_category_tab = 'ALL'
         self._refresh_pb_data()
 
     def _on_pb_slider_changed(self, value):
@@ -1414,12 +1706,23 @@ class ParetoDesktopApp(ctk.CTk):
             self._refresh_trend_chart_and_recommendation()
 
     def _refresh_trend_chart_and_recommendation(self):
+        # Update monthly summary strip
+        if hasattr(self, 'monthly_cards_container'):
+            for child in self.monthly_cards_container.winfo_children():
+                child.destroy()
+
         if not self.selected_item_name:
-            render_12_month_trend(self.fig, [], "", year=self.selected_year)
+            render_12_month_trend(self.fig, [], "", year=self.selected_year, show_badges=False)
             self.canvas.draw()
             self.lbl_rec_badge.configure(text="ANALISIS PARETO", fg_color="#0284C7")
             self.lbl_rec_headline.configure(text="Pilih barang untuk melihat rekomendasi")
             self.lbl_rec_body.configure(text="Belum ada barang yang dipilih.")
+            if hasattr(self, 'monthly_cards_container'):
+                lbl_empty = ctk.CTkLabel(
+                    self.monthly_cards_container, text="Pilih barang dari daftar untuk melihat rincian performa bulanan.",
+                    font=ctk.CTkFont(size=11), text_color="#64748B"
+                )
+                lbl_empty.pack(padx=10, pady=8)
             return
             
         yearly_trend = get_item_yearly_trend(
@@ -1428,10 +1731,50 @@ class ParetoDesktopApp(ctk.CTk):
         
         render_12_month_trend(
             self.fig, yearly_trend, self.selected_item_name, 
-            year=self.selected_year, metric_mode=self.metric_mode, is_dark_mode=True
+            year=self.selected_year, metric_mode=self.metric_mode, is_dark_mode=True, show_badges=False
         )
         self.canvas.draw()
         
+        # Populate Monthly Summary Strip mini cards
+        if hasattr(self, 'monthly_cards_container'):
+            active_months = [m for m in yearly_trend if m.get('has_data')]
+            if not active_months:
+                lbl_no_data = ctk.CTkLabel(
+                    self.monthly_cards_container,
+                    text=f"Belum ada catatan transaksi untuk {self.selected_item_name} di tahun {self.selected_year}.",
+                    font=ctk.CTkFont(size=11), text_color="#64748B"
+                )
+                lbl_no_data.pack(padx=10, pady=8)
+            else:
+                for m in active_months:
+                    m_name = m.get('month_name', '')
+                    m_cls = str(m.get('pareto_class', 'C')).strip()
+                    m_cls_col = "#DC2626" if m_cls == 'A' else ("#D97706" if m_cls == 'B' else "#64748B")
+                    m_sales = float(m.get('sales_amount', 0))
+                    m_qty = float(m.get('qty_sold', 0))
+
+                    card = ctk.CTkFrame(
+                        self.monthly_cards_container, width=115, height=50,
+                        corner_radius=6, fg_color="#0F172A", border_width=1, border_color="#334155"
+                    )
+                    card.pack_propagate(False)
+                    card.pack(side="left", padx=3, pady=2)
+
+                    top_row = ctk.CTkFrame(card, fg_color="transparent")
+                    top_row.pack(fill="x", padx=6, pady=(3, 1))
+
+                    lbl_mn = ctk.CTkLabel(top_row, text=m_name, font=ctk.CTkFont(size=10, weight="bold"), text_color="#F8FAFC")
+                    lbl_mn.pack(side="left")
+
+                    lbl_mc = ctk.CTkLabel(top_row, text=f"[{m_cls}]", font=ctk.CTkFont(size=9, weight="bold"), text_color=m_cls_col)
+                    lbl_mc.pack(side="right")
+
+                    lbl_ms = ctk.CTkLabel(card, text=f"Rp {format_rupiah(m_sales)}", font=ctk.CTkFont(size=10, weight="bold"), text_color="#38BDF8")
+                    lbl_ms.pack(anchor="w", padx=6)
+
+                    lbl_mq = ctk.CTkLabel(card, text=f"{int(m_qty):,} Pcs".replace(",", "."), font=ctk.CTkFont(size=9), text_color="#34D399")
+                    lbl_mq.pack(anchor="w", padx=6)
+
         current_item_data = self.filtered_items_map.get(self.item_combo.get())
         rec = generate_trend_recommendation(yearly_trend, current_item_data=current_item_data)
         self.lbl_rec_badge.configure(text=rec['badge_text'], fg_color=rec['badge_color'])
