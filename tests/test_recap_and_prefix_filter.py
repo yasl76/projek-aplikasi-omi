@@ -12,6 +12,16 @@ class TestRecapAndPrefixFilter(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.periods = get_all_periods()
+        if not any(p.get('total_items', 0) >= 100 for p in cls.periods):
+            excel_path = "Laporan Pareto Aug.xls"
+            if os.path.exists(excel_path):
+                from src.parser import parse_excel_file
+                from src.pareto_engine import calculate_pareto
+                from src.database import save_period_data
+                res = parse_excel_file(excel_path)
+                df_p = calculate_pareto(res['df'])
+                save_period_data(res, df_p)
+                cls.periods = get_all_periods()
         cls.has_data = len(cls.periods) >= 2 and any(p.get('total_items', 0) >= 100 for p in cls.periods)
 
     def test_prefix_category_mapping(self):

@@ -270,56 +270,60 @@ class TestEdgeCases(unittest.TestCase):
         import pandas as pd
         init_db()
 
-        conn = get_connection()
-        conn.execute("DELETE FROM items WHERE plu = '1710520' OR name = 'ABC MILK COFFEE 180'")
-        conn.commit()
-        conn.close()
+        test_plu = '9991710520'
+        test_name = 'TEST ABC MILK COFFEE 180'
 
-        # Insert 3 consecutive months for ABC MILK COFFEE 180
-        p_jun = {'period_label': 'Juni 2026', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 6}
-        df_jun = pd.DataFrame([{'no': 1, 'plu': '1710520', 'name': 'ABC MILK COFFEE 180', 'qty_sold': 10, 'unit_price': 3540, 'sales_amount': 35400, 'qty_stock': 15, 'pkm': 20, 'pareto_class': 'B', 'cum_pct': 85.0, 'rank_no': 500}])
+        # Insert 3 consecutive months for TEST ABC MILK COFFEE 180
+        p_jun = {'period_label': 'Juni 2026 (Test)', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 6}
+        df_jun = pd.DataFrame([{'no': 1, 'plu': test_plu, 'name': test_name, 'qty_sold': 10, 'unit_price': 3540, 'sales_amount': 35400, 'qty_stock': 15, 'pkm': 20, 'pareto_class': 'B', 'cum_pct': 85.0, 'rank_no': 500}])
 
-        p_jul = {'period_label': 'Juli 2026', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 7}
-        df_jul = pd.DataFrame([{'no': 1, 'plu': '1710520', 'name': 'ABC MILK COFFEE 180', 'qty_sold': 2, 'unit_price': 2250, 'sales_amount': 4500, 'qty_stock': 13, 'pkm': 20, 'pareto_class': 'C', 'cum_pct': 97.0, 'rank_no': 900}])
+        p_jul = {'period_label': 'Juli 2026 (Test)', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 7}
+        df_jul = pd.DataFrame([{'no': 1, 'plu': test_plu, 'name': test_name, 'qty_sold': 2, 'unit_price': 2250, 'sales_amount': 4500, 'qty_stock': 13, 'pkm': 20, 'pareto_class': 'C', 'cum_pct': 97.0, 'rank_no': 900}])
 
-        p_ags = {'period_label': 'Agustus 2026', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 8}
-        df_ags = pd.DataFrame([{'no': 1, 'plu': '1710520', 'name': 'ABC MILK COFFEE 180', 'qty_sold': 25, 'unit_price': 3600, 'sales_amount': 90000, 'qty_stock': 5, 'pkm': 30, 'pareto_class': 'A', 'cum_pct': 40.0, 'rank_no': 116}])
+        p_ags = {'period_label': 'Agustus 2026 (Test)', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 8}
+        df_ags = pd.DataFrame([{'no': 1, 'plu': test_plu, 'name': test_name, 'qty_sold': 25, 'unit_price': 3600, 'sales_amount': 90000, 'qty_stock': 5, 'pkm': 30, 'pareto_class': 'A', 'cum_pct': 40.0, 'rank_no': 116}])
 
-        save_period_data(p_jun, df_jun)
-        save_period_data(p_jul, df_jul)
-        save_period_data(p_ags, df_ags)
+        id_jun = save_period_data(p_jun, df_jun)
+        id_jul = save_period_data(p_jul, df_jul)
+        id_ags = save_period_data(p_ags, df_ags)
 
-        # 1. Fetch yearly trend from database
-        trend = get_item_yearly_trend('ABC MILK COFFEE 180', 2026, plu='1710520')
-        self.assertEqual(len(trend), 12)
-        self.assertTrue(trend[5]['has_data'])  # Jun
-        self.assertTrue(trend[6]['has_data'])  # Jul
-        self.assertTrue(trend[7]['has_data'])  # Ags
-        self.assertEqual(trend[5]['pareto_class'], 'B')
-        self.assertEqual(trend[6]['pareto_class'], 'C')
-        self.assertEqual(trend[7]['pareto_class'], 'A')
+        try:
+            # 1. Fetch yearly trend from database
+            trend = get_item_yearly_trend(test_name, 2026, plu=test_plu)
+            self.assertEqual(len(trend), 12)
+            self.assertTrue(trend[5]['has_data'])  # Jun
+            self.assertTrue(trend[6]['has_data'])  # Jul
+            self.assertTrue(trend[7]['has_data'])  # Ags
+            self.assertEqual(trend[5]['pareto_class'], 'B')
+            self.assertEqual(trend[6]['pareto_class'], 'C')
+            self.assertEqual(trend[7]['pareto_class'], 'A')
 
-        # 2. Recommendation engine
-        rec = generate_trend_recommendation(trend)
-        self.assertEqual(rec['class_transition'], 'UPGRADE')
-        self.assertIn('PRODUK NAIK KELAS (C -> A)', rec['badge_text'])
+            # 2. Recommendation engine
+            rec = generate_trend_recommendation(trend)
+            self.assertEqual(rec['class_transition'], 'UPGRADE')
+            self.assertIn('PRODUK NAIK KELAS (C -> A)', rec['badge_text'])
 
-        # 3. Chart rendering
-        fig = plt.Figure()
-        render_12_month_trend(fig, trend, 'ABC MILK COFFEE 180', year=2026, metric_mode='DUAL')
-        ax1, ax2 = fig.get_axes()
+            # 3. Chart rendering
+            fig = plt.Figure()
+            render_12_month_trend(fig, trend, test_name, year=2026, metric_mode='DUAL')
+            ax1, ax2 = fig.get_axes()
 
-        # Continuity: line connects indices [5, 6, 7]
-        lines = [l for l in ax1.get_lines() if len(l.get_xdata()) == 3]
-        self.assertEqual(len(lines), 1)
-        self.assertEqual(list(lines[0].get_xdata()), [5, 6, 7])
+            # Continuity: line connects indices [5, 6, 7]
+            lines = [l for l in ax1.get_lines() if len(l.get_xdata()) == 3]
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(list(lines[0].get_xdata()), [5, 6, 7])
 
-        # Colors: B=Amber, C=Slate, A=Red
-        scatters = [c for c in ax1.collections if hasattr(c, 'get_facecolors')]
-        colors = [to_hex(fc).upper() for fc in scatters[0].get_facecolors()]
-        self.assertEqual(colors[0], '#F59E0B')
-        self.assertEqual(colors[1], '#94A3B8')
-        self.assertEqual(colors[2], '#EF4444')
+            # Colors: B=Amber, C=Slate, A=Red
+            scatters = [c for c in ax1.collections if hasattr(c, 'get_facecolors')]
+            colors = [to_hex(fc).upper() for fc in scatters[0].get_facecolors()]
+            self.assertEqual(colors[0], '#F59E0B')
+            self.assertEqual(colors[1], '#94A3B8')
+            self.assertEqual(colors[2], '#EF4444')
+        finally:
+            from src.database import delete_period
+            delete_period(id_jun)
+            delete_period(id_jul)
+            delete_period(id_ags)
 
     def test_integer_quantity_ticks_and_no_fractions(self):
         """Verify quantity axis never produces fractional piece units (e.g. 0.2, 0.4, 0.25)."""
