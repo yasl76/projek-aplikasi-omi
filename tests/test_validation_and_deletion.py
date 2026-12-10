@@ -9,8 +9,26 @@ from src.parser import parse_excel_file, validate_parsed_sales_report
 from src.database import init_db, save_period_data, delete_period, cleanup_corrupted_periods, get_connection, get_all_periods
 
 class TestValidationAndDeletion(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+        from src.database import set_db_path, init_db
+        cls._old_db = os.environ.get('PARETO_DB_PATH')
+        cls.temp_dir = tempfile.mkdtemp()
+        cls.test_db_path = os.path.join(cls.temp_dir, 'isolated_validation.db')
+        set_db_path(cls.test_db_path)
         init_db()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        from src.database import set_db_path
+        set_db_path(cls._old_db)
+        if hasattr(cls, 'temp_dir') and os.path.exists(cls.temp_dir):
+            shutil.rmtree(cls.temp_dir, ignore_errors=True)
+
+    def setUp(self):
         self.temp_files = []
 
     def tearDown(self):

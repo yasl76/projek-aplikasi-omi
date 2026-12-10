@@ -8,9 +8,23 @@ from src.database import (
 )
 from src.recap_engine import calculate_multi_period_recap, export_multi_period_recap_excel
 
+import tempfile
+import shutil
+
 class TestRecapAndPrefixFilter(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls._old_db = os.environ.get('PARETO_DB_PATH')
+        cls.temp_dir = tempfile.mkdtemp()
+        orig_db = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'pareto_store.db')
+        cls.test_db_path = os.path.join(cls.temp_dir, 'isolated_test_recap.db')
+        if os.path.exists(orig_db):
+            shutil.copyfile(orig_db, cls.test_db_path)
+            
+        from src.database import set_db_path, init_db
+        set_db_path(cls.test_db_path)
+        init_db()
+
         cls.periods = get_all_periods()
         if not any(p.get('total_items', 0) >= 100 for p in cls.periods):
             excel_path = "Laporan Pareto Aug.xls"
@@ -23,6 +37,13 @@ class TestRecapAndPrefixFilter(unittest.TestCase):
                 save_period_data(res, df_p)
                 cls.periods = get_all_periods()
         cls.has_data = len(cls.periods) >= 2 and any(p.get('total_items', 0) >= 100 for p in cls.periods)
+
+    @classmethod
+    def tearDownClass(cls):
+        from src.database import set_db_path
+        set_db_path(getattr(cls, '_old_db', None))
+        if hasattr(cls, 'temp_dir') and os.path.exists(cls.temp_dir):
+            shutil.rmtree(cls.temp_dir, ignore_errors=True)
 
     def test_prefix_category_mapping(self):
         """Verifies that prefix labels map correctly for key categories (74, 13, 15, 00)."""
@@ -89,6 +110,11 @@ class TestRecapAndPrefixFilter(unittest.TestCase):
         
         self.assertAlmostEqual(summary['total_omset'], expected_total_omset, delta=1.0)
         self.assertAlmostEqual(summary['avg_monthly_omset'], expected_total_omset / len(p_ids), delta=1.0)
+        self.assertEqual(summary['total_sales'], summary['total_omset'])
+        self.assertEqual(summary['avg_monthly_sales'], summary['avg_monthly_omset'])
+        self.assertEqual(summary['stable_a_sku'], summary['count_stable_a'])
+        self.assertEqual(summary['upgraded_sku'], summary['count_upgraded'])
+        self.assertEqual(summary['downgraded_sku'], summary['count_downgraded'])
         self.assertEqual(summary['num_periods'], len(p_ids))
         self.assertGreater(summary['total_sku'], 1000)
         
@@ -152,6 +178,21 @@ class TestRecapAndPrefixFilter(unittest.TestCase):
         finally:
             if os.path.exists(test_out_path):
                 os.remove(test_out_path)
+
+    def test_empty_period_ids_summary_schema(self):
+        """Verifies that calculate_multi_period_recap([]) returns complete schema including aliases."""
+        recap = calculate_multi_period_recap([])
+        summary = recap['summary']
+        self.assertEqual(summary['total_omset'], 0.0)
+        self.assertEqual(summary['total_sales'], 0.0)
+        self.assertEqual(summary['avg_monthly_sales'], 0.0)
+        self.assertEqual(summary['avg_monthly_omset'], 0.0)
+        self.assertEqual(summary['stable_a_sku'], 0)
+        self.assertEqual(summary['count_stable_a'], 0)
+        self.assertEqual(summary['upgraded_sku'], 0)
+        self.assertEqual(summary['count_upgraded'], 0)
+        self.assertEqual(summary['downgraded_sku'], 0)
+        self.assertEqual(summary['count_downgraded'], 0)
 
 if __name__ == '__main__':
     unittest.main()

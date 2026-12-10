@@ -18,7 +18,7 @@ class TestSmartMultiCategory(unittest.TestCase):
         self.assertEqual(classify_retail_category("CHITATO SAPI PANGGANG 68G", "3001"), "SNACK")
         self.assertEqual(classify_retail_category("BIORE SABUN MANDI 450ML", "4001"), "PERSONAL_CARE")
         self.assertEqual(classify_retail_category("SAMPOERNA A MILD 16", "5001"), "TOBACCO")
-        self.assertEqual(classify_retail_category("SARI ROTI TAWAR SPESIAL", "7401"), "FRESH_BAKERY")
+        self.assertEqual(classify_retail_category("SARI ROTI TAWAR SPESIAL", "7400010"), "FRESH_BAKERY")
         self.assertEqual(classify_retail_category("KANCING BAJU PLASTIK", "9901"), "GENERAL")
 
     def test_multi_category_replenishment_fairness(self):

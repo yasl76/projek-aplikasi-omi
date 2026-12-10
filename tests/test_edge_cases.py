@@ -9,6 +9,25 @@ from src.chart_engine import render_12_month_trend, get_pareto_color, get_pareto
 from src.recommendation_engine import generate_trend_recommendation
 
 class TestEdgeCases(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+        from src.database import set_db_path, init_db
+        cls._old_db = os.environ.get('PARETO_DB_PATH')
+        cls.temp_dir = tempfile.mkdtemp()
+        cls.test_db_path = os.path.join(cls.temp_dir, 'isolated_edge.db')
+        set_db_path(cls.test_db_path)
+        init_db()
+
+    @classmethod
+    def tearDownClass(cls):
+        import shutil
+        from src.database import set_db_path
+        set_db_path(cls._old_db)
+        if hasattr(cls, 'temp_dir') and os.path.exists(cls.temp_dir):
+            shutil.rmtree(cls.temp_dir, ignore_errors=True)
+
     def test_empty_yearly_trend(self):
         fig = plt.Figure()
         res_fig = render_12_month_trend(fig, [], "Item Test")
@@ -129,7 +148,7 @@ class TestEdgeCases(unittest.TestCase):
 
     def test_case_insensitive_database_queries(self):
         """Verify database queries work regardless of casing differences."""
-        from src.database import init_db, save_period_data, get_item_yearly_trend, get_item_history
+        from src.database import init_db, save_period_data, get_item_yearly_trend, get_item_history, delete_period
         import pandas as pd
         init_db()
         
@@ -143,22 +162,26 @@ class TestEdgeCases(unittest.TestCase):
             'period_start': '2026-03-01', 'period_end': '2026-03-31',
             'year': 2026, 'month_no': 3
         }
-        save_period_data(period_info, sample_df)
+        p_id = save_period_data(period_info, sample_df)
         
-        # Test lowercase query
-        trend_lower = get_item_yearly_trend('kopi abc special', 2026)
-        self.assertTrue(trend_lower[2]['has_data'], "Should match lower case")
-        
-        # Test uppercase query
-        trend_upper = get_item_yearly_trend('KOPI ABC SPECIAL', 2026)
-        self.assertTrue(trend_upper[2]['has_data'], "Should match upper case")
-        
-        # Test PLU lowercase
-        trend_plu = get_item_yearly_trend('test999', 2026)
-        self.assertTrue(trend_plu[2]['has_data'], "Should match PLU case-insensitively")
-        
-        hist = get_item_history('kopi abc special')
-        self.assertFalse(hist.empty, "History query must be case-insensitive")
+        try:
+            # Test lowercase query
+            trend_lower = get_item_yearly_trend('kopi abc special', 2026)
+            self.assertTrue(trend_lower[2]['has_data'], "Should match lower case")
+            
+            # Test uppercase query
+            trend_upper = get_item_yearly_trend('KOPI ABC SPECIAL', 2026)
+            self.assertTrue(trend_upper[2]['has_data'], "Should match upper case")
+            
+            # Test PLU lowercase
+            trend_plu = get_item_yearly_trend('test999', 2026)
+            self.assertTrue(trend_plu[2]['has_data'], "Should match PLU case-insensitively")
+            
+            hist = get_item_history('kopi abc special')
+            self.assertFalse(hist.empty, "History query must be case-insensitive")
+        finally:
+            if p_id:
+                delete_period(p_id)
 
     def test_current_item_data_does_not_corrupt_class_transition(self):
         """R3: Verify current_item_data from an older period doesn't corrupt class transition."""
@@ -283,11 +306,12 @@ class TestEdgeCases(unittest.TestCase):
         p_ags = {'period_label': 'Agustus 2026 (Test)', 'store_name': 'TITAN EKSEKUTIF MART', 'year': 2026, 'month_no': 8}
         df_ags = pd.DataFrame([{'no': 1, 'plu': test_plu, 'name': test_name, 'qty_sold': 25, 'unit_price': 3600, 'sales_amount': 90000, 'qty_stock': 5, 'pkm': 30, 'pareto_class': 'A', 'cum_pct': 40.0, 'rank_no': 116}])
 
-        id_jun = save_period_data(p_jun, df_jun)
-        id_jul = save_period_data(p_jul, df_jul)
-        id_ags = save_period_data(p_ags, df_ags)
-
+        id_jun, id_jul, id_ags = None, None, None
         try:
+            id_jun = save_period_data(p_jun, df_jun)
+            id_jul = save_period_data(p_jul, df_jul)
+            id_ags = save_period_data(p_ags, df_ags)
+
             # 1. Fetch yearly trend from database
             trend = get_item_yearly_trend(test_name, 2026, plu=test_plu)
             self.assertEqual(len(trend), 12)
@@ -321,9 +345,12 @@ class TestEdgeCases(unittest.TestCase):
             self.assertEqual(colors[2], '#EF4444')
         finally:
             from src.database import delete_period
-            delete_period(id_jun)
-            delete_period(id_jul)
-            delete_period(id_ags)
+            if id_jun:
+                delete_period(id_jun)
+            if id_jul:
+                delete_period(id_jul)
+            if id_ags:
+                delete_period(id_ags)
 
     def test_integer_quantity_ticks_and_no_fractions(self):
         """Verify quantity axis never produces fractional piece units (e.g. 0.2, 0.4, 0.25)."""

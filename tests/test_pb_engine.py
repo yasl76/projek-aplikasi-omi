@@ -26,7 +26,7 @@ class TestPBEngine(unittest.TestCase):
             # 5. Trending Class C: Stock 1, Sold 10 -> STR = 10/11 = 90.9% (PASS: C surge sold >= 5)
             {'plu': '5005', 'name': 'SNACK VIRAL PEDAS', 'pareto_class': 'C', 'qty_stock': 1, 'pkm': 0, 'qty_sold': 10, 'unit_price': 10000},
             # 6. Fresh / Sari Roti (PLU 74): Sold 45, Stock 3 -> STR = 45/48 = 93.8% (PASS: PLU_74)
-            {'plu': '7401', 'name': 'SARI ROTI TAWAR SPESIAL', 'pareto_class': 'A', 'qty_stock': 3, 'pkm': 50, 'qty_sold': 45, 'unit_price': 15000},
+            {'plu': '7400010', 'name': 'SARI ROTI TAWAR SPESIAL', 'pareto_class': 'A', 'qty_stock': 3, 'pkm': 50, 'qty_sold': 45, 'unit_price': 15000},
             # 7. Slow Class A with big stock: Stock 50, Sold 20 -> STR = 20/70 = 28.6% (BLOCKED: Stock > threshold 10 and STR < 75%)
             {'plu': '6006', 'name': 'ROKOK SAMPOERNA MILD', 'pareto_class': 'A', 'qty_stock': 50, 'pkm': 60, 'qty_sold': 20, 'unit_price': 32000},
         ])
@@ -39,7 +39,7 @@ class TestPBEngine(unittest.TestCase):
         self.assertIn('1001', plu_list)
         self.assertIn('2002', plu_list)
         self.assertIn('5005', plu_list)
-        self.assertIn('7401', plu_list)
+        self.assertIn('7400010', plu_list)
         
         # Verify dead stock and slow items are excluded
         self.assertNotIn('3003', plu_list, "Dead stock with 0 sold must never appear")
@@ -52,25 +52,25 @@ class TestPBEngine(unittest.TestCase):
         reg_plus = pb_reg['plu'].tolist()
         self.assertIn('1001', reg_plus)
         self.assertIn('2002', reg_plus)
-        self.assertNotIn('7401', reg_plus, "PLU 74 must not appear in REGULER_DC tab")
+        self.assertNotIn('7400010', reg_plus, "PLU 74 must not appear in REGULER_DC tab")
 
         # 2. PLU 74 only
         pb_74, met_74 = calculate_pb_recommendations(self.data, threshold=10.0, category_tab='PLU_74')
         plus_74 = pb_74['plu'].tolist()
         self.assertEqual(len(plus_74), 1)
-        self.assertIn('7401', plus_74)
+        self.assertIn('7400010', plus_74)
         self.assertNotIn('1001', plus_74)
 
     def test_order_recommendation_and_metrics(self):
         pb_df, metrics = calculate_pb_recommendations(self.data, threshold=10.0, category_tab='ALL')
         
-        # Aqua: pkm 200, stock 5 -> order = 195
+        # Aqua: sold 180/mo (dsv=6.0) -> v3.5.1 Dual-Axis 15-day target = 90 (PKM 200 exceeds 2x target), stock 5 -> order = 85
         aqua = pb_df[pb_df['plu'] == '1001'].iloc[0]
-        self.assertEqual(aqua['rekomendasi_order'], 195)
+        self.assertEqual(aqua['rekomendasi_order'], 85)
         
-        # Minyak: pkm 15, stock 2 -> order = 13
+        # Minyak: sold 12/mo (dsv=0.4), Cls B FAST_QTY -> 12-day target = 5 (PKM 15 = 37.5d exceeds 2x guard), stock 2 -> order = 3
         minyak = pb_df[pb_df['plu'] == '2002'].iloc[0]
-        self.assertEqual(minyak['rekomendasi_order'], 13)
+        self.assertEqual(minyak['rekomendasi_order'], 3)
 
         self.assertGreater(metrics['total_kritis'], 0)
         self.assertGreater(metrics['total_order_units'], 0)

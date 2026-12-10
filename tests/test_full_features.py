@@ -1,6 +1,8 @@
 import os
 import sys
 import unittest
+import tempfile
+import shutil
 import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.colors import to_hex
@@ -11,7 +13,7 @@ from src.parser import parse_excel_file
 from src.pareto_engine import calculate_pareto, get_restock_recommendations, export_restock_to_excel
 from src.database import (
     init_db, save_period_data, get_all_periods, get_available_years,
-    get_item_yearly_trend, get_period_items
+    get_item_yearly_trend, get_period_items, set_db_path
 )
 from src.recommendation_engine import generate_trend_recommendation
 from src.chart_engine import (
@@ -20,6 +22,29 @@ from src.chart_engine import (
 )
 
 class TestFullFeatures(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._old_db = os.environ.get('PARETO_DB_PATH')
+        cls._temp_dir_obj = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.temp_dir = cls._temp_dir_obj.name
+        
+        orig_db = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'pareto_store.db')
+        cls.test_db_path = os.path.join(cls.temp_dir, 'isolated_full_features.db')
+        if os.path.exists(orig_db):
+            shutil.copyfile(orig_db, cls.test_db_path)
+            
+        set_db_path(cls.test_db_path)
+        init_db()
+
+    @classmethod
+    def tearDownClass(cls):
+        set_db_path(cls._old_db)
+        if hasattr(cls, '_temp_dir_obj'):
+            try:
+                cls._temp_dir_obj.cleanup()
+            except Exception:
+                pass
+
     def setUp(self):
         init_db()
 
