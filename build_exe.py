@@ -189,6 +189,8 @@ def build():
         "--collect-all=clr_loader",
         "--collect-all=pythonnet",
         "--collect-all=bottle",
+        "--collect-data=certifi",
+        "--hidden-import=certifi",
         "--hidden-import=webview",
         "--hidden-import=pandas",
         "--hidden-import=numpy",

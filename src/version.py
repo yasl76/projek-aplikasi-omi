@@ -6,13 +6,13 @@ Dipakai oleh main.py (hot-patch loader), src/updater.py, src/api.py, build_exe.p
 import re
 from typing import Tuple
 
-APP_VERSION = "3.5.3"
+APP_VERSION = "3.5.4"
 BASE_RUNTIME_VERSION = "3.4"
 GITHUB_REPO = "yasl76/projek-aplikasi-omi"
 APP_RELEASE_NOTES = (
-    "Fitur Update Langsung dari GitHub Releases (Cek & Unduh 1-Klik on-demand dengan mode offline tetap terjaga), "
-    "Centang 'Sudah Di-PB' persisten per sesi/periode dengan auto-centang saat Copy PLU & progres live, "
-    "label Mode Offline (DB Lokal), serta arsitektur modular Zero-Break Facade."
+    "Perbaikan verifikasi sertifikat HTTPS GitHub (menggabungkan Windows OS CA + bundle certifi) "
+    "agar Cek & Unduh Update dari GitHub berjalan mulus di semua komputer toko Windows, "
+    "beserta seluruh fitur v3.5.3 (Update 1-Klik GitHub Releases, Centang 'Sudah Di-PB', dan Mode Offline)."
 )
 
 

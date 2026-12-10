@@ -21,6 +21,7 @@ import py_compile
 import re
 import shutil
 import socket
+import ssl
 import sys
 import tempfile
 import urllib.error
@@ -615,8 +616,35 @@ def _extract_asset_sha256(asset: Optional[Dict[str, Any]]) -> str:
     return ""
 
 
+def _build_github_ssl_context() -> ssl.SSLContext:
+    """
+    Membangun SSLContext HTTPS yang menggabungkan Windows OS certificate store
+    dengan bundle CA Mozilla (certifi) agar koneksi ke GitHub selalu berhasil
+    di komputer toko Windows (termasuk mode frozen PyInstaller .exe).
+    """
+    ctx = ssl.create_default_context()
+    try:
+        import certifi  # type: ignore
+
+        cafile = certifi.where()
+        if cafile and os.path.isfile(cafile):
+            ctx.load_verify_locations(cafile=cafile)
+    except Exception:
+        pass
+    return ctx
+
+
 def _build_github_opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(_SafeGitHubRedirectHandler())
+    https_handler = urllib.request.HTTPSHandler(context=_build_github_ssl_context())
+    return urllib.request.build_opener(https_handler, _SafeGitHubRedirectHandler())
+
+
+def _is_ssl_error(exc: BaseException) -> bool:
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, ssl.SSLError) or isinstance(exc, ssl.SSLError):
+        return True
+    txt = str(reason or exc).lower()
+    return "certificate_verify_failed" in txt or "ssl:" in txt or "issuer certificate" in txt
 
 
 def check_github_update(
@@ -691,12 +719,26 @@ def check_github_update(
             "http_status": he.code,
             "error": f"Gagal memeriksa update dari GitHub (HTTP {he.code}).",
         }
-    except (urllib.error.URLError, TimeoutError, socket.timeout, OSError):
+    except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if _is_ssl_error(exc):
+            return {
+                "success": False,
+                "repo": repo_slug,
+                "current_version": cur_ver,
+                "ssl_error": True,
+                "detail": str(reason),
+                "error": (
+                    f"Gagal verifikasi sertifikat HTTPS GitHub ({reason}). "
+                    "Pastikan tanggal & jam Windows sudah benar, atau pasang update secara offline lewat Pilih File Update (.zip)."
+                ),
+            }
         return {
             "success": False,
             "repo": repo_slug,
             "current_version": cur_ver,
             "offline": True,
+            "detail": str(reason),
             "error": (
                 "Tidak dapat terhubung ke GitHub (komputer sedang offline atau koneksi internet tidak tersedia). "
                 "Anda tetap bisa memasang update secara offline lewat tombol Pilih File Update (.zip)."
@@ -848,11 +890,24 @@ def download_and_apply_github_update(
                 "http_status": he.code,
                 "error": f"Gagal mengunduh file patch dari GitHub (HTTP {he.code}).",
             }
-        except (urllib.error.URLError, TimeoutError, socket.timeout, OSError):
+        except (urllib.error.URLError, TimeoutError, socket.timeout, OSError) as exc:
+            reason = getattr(exc, "reason", exc)
+            if _is_ssl_error(exc):
+                return {
+                    "success": False,
+                    "repo": repo_slug,
+                    "ssl_error": True,
+                    "detail": str(reason),
+                    "error": (
+                        f"Gagal verifikasi sertifikat HTTPS saat mengunduh dari GitHub ({reason}). "
+                        "Pastikan tanggal & jam Windows benar atau gunakan update offline (.zip)."
+                    ),
+                }
             return {
                 "success": False,
                 "repo": repo_slug,
                 "offline": True,
+                "detail": str(reason),
                 "error": (
                     "Unduhan terputus atau komputer sedang offline. "
                     "Periksa koneksi internet atau gunakan update offline (.zip)."

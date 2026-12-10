@@ -1,6 +1,6 @@
 # Pareto Studio — Sistem Analisis Pareto & Order PB Indogrosir
 
-**Versi Saat Ini:** `v3.5.3` (Update 1-Klik dari GitHub Releases & Patch Offline dari Installer Dasar `v3.4`)  
+**Versi Saat Ini:** `v3.5.4` (Update 1-Klik dari GitHub Releases & Patch Offline dari Installer Dasar `v3.4`)  
 **Arsitektur:** Aplikasi Desktop Windows **100% Offline-First** (Python + PyWebView + SQLite Lokal, Zero CDN)
 
 Pareto Studio adalah aplikasi desktop analisis penjualan ritel, kontrol stok harian, audit planogram rak MODIS, dan penyusunan **Order Permintaan Barang (PB) Indogrosir** untuk operasional toko OMI/minimarket. Seluruh pemrosesan data dan penyimpanan database berjalan sepenuhnya secara lokal tanpa memerlukan koneksi internet.
@@ -85,7 +85,7 @@ Get-ChildItem frontend\js\*.js | ForEach-Object { node --check $_.FullName }
 ```powershell
 .\.venv\Scripts\python.exe build_patch.py
 ```
-Hasil paket akan tersimpan di `dist/Pareto_Update_v3.5.3.zip` dan siap dipasang di komputer toko melalui tombol **Update Aplikasi**.
+Hasil paket akan tersimpan di `dist/Pareto_Update_v3.5.4.zip` dan siap dipasang di komputer toko melalui tombol **Update Aplikasi**.
 
 ---
 

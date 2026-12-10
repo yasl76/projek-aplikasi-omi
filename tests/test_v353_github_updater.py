@@ -83,8 +83,8 @@ def isolated_db(tmp_path):
 
 
 def test_01_version_and_github_repo_config():
-    assert version_mod.APP_VERSION == "3.5.3"
-    assert app_main.BASE_APP_VERSION == "3.5.3"
+    assert version_mod.parse_version_tuple(version_mod.APP_VERSION) >= (3, 5, 4)
+    assert app_main.BASE_APP_VERSION == version_mod.APP_VERSION
     assert version_mod.BASE_RUNTIME_VERSION == "3.4"
     assert version_mod.GITHUB_REPO == "yasl76/projek-aplikasi-omi"
     assert get_github_repo() == "yasl76/projek-aplikasi-omi"
@@ -174,7 +174,25 @@ def test_03_check_github_update_scenarios():
     assert res_off.get("offline") is True
     assert ".zip" in res_off["error"]
 
-    # 5. HTTP 404 (belum ada rilis)
+    # 5. SSL verification error dibedakan jelas dari error offline biasa
+    import ssl as _ssl
+
+    def _raise_ssl(req, timeout):
+        raise urllib.error.URLError(_ssl.SSLCertVerificationError("unable to get issuer certificate"))
+
+    with patch.object(updater_mod, "_build_github_opener", return_value=_DummyOpener(_raise_ssl)):
+        res_ssl = check_github_update(current_version="3.5.4")
+    assert res_ssl["success"] is False
+    assert res_ssl.get("ssl_error") is True
+    assert not res_ssl.get("offline")
+    assert "sertifikat" in res_ssl["error"].lower()
+
+    # 6. _build_github_ssl_context() memuat sertifikat CA (termasuk certifi)
+    ctx = updater_mod._build_github_ssl_context()
+    stats = ctx.cert_store_stats()
+    assert stats.get("x509_ca", 0) > 0
+
+    # 7. HTTP 404 (belum ada rilis)
     def _raise_404(req, timeout):
         raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
 

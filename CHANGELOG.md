@@ -4,6 +4,18 @@ Semua perubahan penting pada proyek **Pareto Studio** didokumentasikan di file i
 
 ---
 
+## [3.5.4] — 2026-12-10
+
+Perbaikan koneksi HTTPS saat mengecek & mengunduh update dari GitHub Releases di komputer toko Windows.
+
+### Diperbaiki
+- **Verifikasi Sertifikat SSL HTTPS GitHub (`src/updater.py` & `build_exe.py`):**
+  - Mengatasi error `ssl.SSLCertVerificationError: unable to get issuer certificate` di Windows/PyInstaller dengan menambahkan `_build_github_ssl_context()` yang menggabungkan store sertifikat sistem Windows sekaligus bundle root CA Mozilla (`certifi`).
+  - Memisahkan pelaporan error sertifikat SSL (`ssl_error: True`) dari error jaringan offline agar diagnosa lebih akurat dan informatif dalam Bahasa Indonesia.
+  - Memastikan `build_exe.py` selalu menyertakan data sertifikat `certifi` (`--collect-data=certifi`, `--hidden-import=certifi`).
+
+---
+
 ## [3.5.3] — 2026-12-10
 
 Penambahan fitur **Update Langsung dari GitHub Releases (On-Demand)** dan pipeline otomatis **GitHub Actions Auto-Release** sehingga setiap pembaruan ke depan dapat langsung dicek, diunduh, diverifikasi, dan dipasang dari dalam aplikasi toko dalam 1 klik — sambil tetap mempertahankan mode kerja harian 100% offline.
