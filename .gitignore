@@ -16,7 +16,7 @@ build/
 *.exe
 *.dll
 
-# Environment
+# Environment & Local Agent Tools
 .env
 .env.local
 .venv/
@@ -25,5 +25,22 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .agents/
+.scratch/
+temp-skills
 *.log
 
+# Data Toko & Database Lokal (dilindungi agar tidak ikut terunggah ke GitHub)
+data/
+data bpb/
+data pareto/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.xls
+*.xlsx
+*.xlsm
+
+# Runtime Hot-Patch & Cache Lokal
+app_override/
