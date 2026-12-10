@@ -1,0 +1,96 @@
+name: Rilis Otomatis Patch Pareto Studio
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Nama tag rilis (kosongkan untuk memakai v<APP_VERSION> dari src/version.py)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-patch:
+    name: Bangun & Publikasikan Patch ZIP ke GitHub Releases
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Bangun & verifikasi paket patch offline (.zip)
+        id: build_patch
+        shell: python
+        run: |
+          import hashlib
+          import os
+          import re
+          from build_patch import build_patch
+          from src.version import APP_RELEASE_NOTES, APP_VERSION, BASE_RUNTIME_VERSION
+
+          res = build_patch()
+          zip_path = res["output_path"]
+          h = hashlib.sha256()
+          with open(zip_path, "rb") as f:
+              for chunk in iter(lambda: f.read(65536), b""):
+                  h.update(chunk)
+          sha256 = h.hexdigest().lower()
+
+          # Ekstrak catatan rilis berbahasa Indonesia dari CHANGELOG.md jika tersedia
+          notes_body = ""
+          if os.path.isfile("CHANGELOG.md"):
+              with open("CHANGELOG.md", "r", encoding="utf-8") as cf:
+                  ch = cf.read()
+              pat = re.compile(
+                  rf"^##\s+\[{re.escape(APP_VERSION)}\][^\n]*\n(.*?)(?=^##\s+\[|\Z)",
+                  re.MULTILINE | re.DOTALL,
+              )
+              m = pat.search(ch)
+              if m:
+                  notes_body = m.group(1).strip()
+
+          if not notes_body:
+              notes_body = APP_RELEASE_NOTES
+
+          rel_md = (
+              f"{notes_body}\n\n"
+              "---\n"
+              f"- **Versi Patch:** `v{APP_VERSION}`\n"
+              f"- **Kompatibel Installer Dasar:** Minimal `v{BASE_RUNTIME_VERSION}`\n"
+              f"- **Ukuran File:** `{res['size_kb']} KB` ({res['file_count']} file terverifikasi)\n"
+              f"- **SHA-256 ZIP:** `{sha256}`\n"
+              "- **Cara Update di Toko:** Buka **Pareto Studio** -> klik **Update Aplikasi** -> klik **Cek Update dari GitHub** -> **Unduh & Pasang** (atau unduh file `.zip` di bawah untuk pasang manual secara offline).\n"
+          )
+
+          with open("release_notes_generated.md", "w", encoding="utf-8") as nf:
+              nf.write(rel_md)
+
+          tag_from_ref = os.environ.get("GITHUB_REF_NAME", "")
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "")
+          input_tag = "${{ inputs.tag_name }}".strip()
+          tag_name = input_tag or (tag_from_ref if ref_type == "tag" else f"v{APP_VERSION}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version={APP_VERSION}\n")
+              out.write(f"tag_name={tag_name}\n")
+              out.write(f"zip_path={zip_path}\n")
+              out.write(f"sha256={sha256}\n")
+
+      - name: Publikasikan GitHub Release & lampirkan Pareto_Update_v*.zip
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build_patch.outputs.tag_name }}
+          name: Pareto Studio v${{ steps.build_patch.outputs.version }}
+          body_path: release_notes_generated.md
+          files: ${{ steps.build_patch.outputs.zip_path }}
+          make_latest: true

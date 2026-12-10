@@ -1,6 +1,6 @@
 # Pareto Studio — Sistem Analisis Pareto & Order PB Indogrosir
 
-**Versi Saat Ini:** `v3.5.2` (Kompatibel 1-Klik Patch Offline dari Installer Dasar `v3.4`)  
+**Versi Saat Ini:** `v3.5.3` (Update 1-Klik dari GitHub Releases & Patch Offline dari Installer Dasar `v3.4`)  
 **Arsitektur:** Aplikasi Desktop Windows **100% Offline-First** (Python + PyWebView + SQLite Lokal, Zero CDN)
 
 Pareto Studio adalah aplikasi desktop analisis penjualan ritel, kontrol stok harian, audit planogram rak MODIS, dan penyusunan **Order Permintaan Barang (PB) Indogrosir** untuk operasional toko OMI/minimarket. Seluruh pemrosesan data dan penyimpanan database berjalan sepenuhnya secara lokal tanpa memerlukan koneksi internet.
@@ -17,7 +17,7 @@ Pareto Studio adalah aplikasi desktop analisis penjualan ritel, kontrol stok har
 - **Pemantauan Stok Barang TTN:** Pelacakan stok harian barang TTN dari unggahan LPP/Pareto harian lengkap dengan status ketersediaan dan ekspor laporan.
 - **Audit Rak & Planogram MODIS:** Membandingkan data Master MODIS per rak terhadap performa penjualan Pareto untuk mendeteksi barang kosong di rak, *dead stock*, dan rekomendasi penataan rak.
 - **Tren Penjualan Tahunan 12 Bulan:** Pencarian produk lintas periode dengan grafik tren penjualan bulanan.
-- **Update Patch 1-Klik Offline & Anti-Brick Auto-Rollback:** Pembaruan aplikasi di komputer toko cukup menggunakan file patch ringan `.zip` (`Pareto_Update_vX.Y.Z.zip`) tanpa install ulang `.exe` dan tanpa menyentuh database penjualan toko.
+- **Update Langsung dari GitHub & Patch Offline 1-Klik (`v3.5.3`):** Pembaruan aplikasi di komputer toko kini bisa dicek dan diunduh langsung dari **GitHub Releases** lewat modal **Update Aplikasi → Cek Update dari GitHub → Unduh & Pasang** (saat ada Wi-Fi), atau tetap dipasang secara 100% offline via file `.zip` (`Pareto_Update_vX.Y.Z.zip`) tanpa install ulang `.exe`, tanpa menyentuh database toko, dan dilengkapi **Anti-Brick Auto-Rollback**.
 
 ---
 
@@ -79,11 +79,13 @@ Get-ChildItem frontend\js\*.js | ForEach-Object { node --check $_.FullName }
 .\.venv\Scripts\python.exe -m pytest tests/test_v352_modular_and_pb_checklist.py tests/test_v351_pb_formula_bkl_and_bugs.py tests/test_pb_engine.py tests/test_weekly_safety_min_max_pb.py tests/test_installer_and_upload_fixes.py tests/test_pb_session_and_trend_search.py tests/test_database_isolation_integrity.py tests/test_adversarial_m3_frontend.py tests/test_adversarial_m3_css_responsive.py tests/test_ui_declutter_m3.py tests/e2e_v3/test_e2e_tier1.py tests/e2e_v3/test_v31_pareto_modis.py tests/e2e_v3/test_v32_pb_pareto_hybrid.py tests/e2e_v3/test_v34_in_app_updater.py tests/e2e_v3/test_v35_planogram_and_smart_periods.py -q
 ```
 
-### 4. Membuat Paket Update Patch Offline (`.zip`)
+### 4. Membuat & Merilis Paket Update Patch (`.zip`)
+- **Otomatis lewat GitHub Releases (Direkomendasikan):** Cukup naikkan versi di `src/version.py` & `main.py`, catat perubahan di `CHANGELOG.md`, lalu push tag `vX.Y.Z` (`git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`). Workflow `.github/workflows/release-patch.yml` otomatis membangun dan mempublikasikan `Pareto_Update_vX.Y.Z.zip` agar langsung bisa diambil dari dalam aplikasi toko.
+- **Manual lokal (Offline):**
 ```powershell
 .\.venv\Scripts\python.exe build_patch.py
 ```
-Hasil paket akan tersimpan di `dist/Pareto_Update_v3.5.2.zip` dan siap dipasang di komputer toko melalui tombol **Update Aplikasi**.
+Hasil paket akan tersimpan di `dist/Pareto_Update_v3.5.3.zip` dan siap dipasang di komputer toko melalui tombol **Update Aplikasi**.
 
 ---
 

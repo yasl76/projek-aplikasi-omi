@@ -4,6 +4,27 @@ Semua perubahan penting pada proyek **Pareto Studio** didokumentasikan di file i
 
 ---
 
+## [3.5.3] — 2026-12-10
+
+Penambahan fitur **Update Langsung dari GitHub Releases (On-Demand)** dan pipeline otomatis **GitHub Actions Auto-Release** sehingga setiap pembaruan ke depan dapat langsung dicek, diunduh, diverifikasi, dan dipasang dari dalam aplikasi toko dalam 1 klik — sambil tetap mempertahankan mode kerja harian 100% offline.
+
+### Ditambahkan (Fitur Baru)
+- **Mesin Update Langsung dari GitHub (`src/updater.py` & `src/version.py`):**
+  - Menambahkan sumber repository resmi `GITHUB_REPO = "yasl76/projek-aplikasi-omi"`.
+  - Menambahkan fungsi `check_github_update()` dan `download_and_apply_github_update()` berbasis pustaka standar Python (tanpa dependensi baru, tidak menyentuh jaringan saat startup).
+  - **Keamanan Berlapis:** Whitelist HTTPS ketat hanya untuk domain resmi GitHub (`api.github.com`, `github.com`, `*.githubusercontent.com`) termasuk pada setiap redirect HTTP, batas ukuran aman 25 MB, verifikasi digest SHA-256 aset ZIP (jika tersedia), verifikasi kecocokan versi manifest, lalu melewati seluruh validasi `apply_patch_zip()` (CRC, SHA-256 setiap file, `py_compile`, 0-CDN, atomic swap `active/` ↔ `prev/`, dan Anti-Brick Auto-Rollback) tanpa menyentuh `data/pareto_store.db`.
+  - Pesan status & error berbahasa Indonesia yang ramah ketika komputer toko sedang offline, belum ada rilis, atau batas API penuh.
+- **Endpoint API & Kontrol UI Modal Update (`src/api_modules/dialogs.py`, `frontend/index.html`, `frontend/js/app.js`):**
+  - Menambahkan 2 endpoint `JsApi` baru: `check_github_update()` dan `install_github_update(download_url, expected_version, expected_sha256)`.
+  - Menambahkan panel **Update Langsung dari GitHub Releases (Opsional)** di modal Update Aplikasi lengkap dengan tombol **🔍 Cek Update dari GitHub**, pratinjau catatan rilis, dan tombol **⬇️ Unduh & Pasang vX.Y.Z** (opsi **📂 Pilih File Update (.zip)** offline tetap tersedia).
+  - Tetap **0 URL eksternal/CDN** di seluruh folder `frontend/`.
+- **Workflow Rilis Otomatis GitHub Actions (`.github/workflows/release-patch.yml`):**
+  - Otomatis membangun dan memvalidasi `dist/Pareto_Update_vX.Y.Z.zip` serta mempublikasikan **GitHub Release** berbahasa Indonesia (diambil dari `CHANGELOG.md` + SHA-256) setiap kali tag versi `v*.*.*` di-push ke GitHub.
+- **Suite Pengujian v3.5.3 (`tests/test_v353_github_updater.py`):**
+  - Menguji whitelist domain HTTPS, skenario update tersedia/terbaru/offline/404, guard SHA-256 & mismatch versi, pemasangan nyata patch ZIP + rollback + DB steril, parity Facade `JsApi`, Node.js VM UI, dan validasi workflow Actions.
+
+---
+
 ## [3.5.2] — 2026-12-10
 
 Rilis pembaruan operasional toko (**Centang "Sudah Di-PB"**) sekaligus **pemecahan modular besar-besaran (*Zero-Break Facade Pattern*)** agar basis kode tetap ramping, mudah dirawat, dan 100% kompatibel dengan patch offline 1-klik dari installer dasar `v3.4`.
