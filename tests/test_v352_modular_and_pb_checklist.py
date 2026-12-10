@@ -71,7 +71,7 @@ from src.updater import (
     validate_patch_zip,
 )
 
-ACTUAL_PATCH_ZIP = os.path.join(PROJECT_ROOT, "dist", "Pareto_Update_v3.5.2.zip")
+ACTUAL_PATCH_ZIP = os.path.join(PROJECT_ROOT, "dist", f"Pareto_Update_v{version_mod.APP_VERSION}.zip")
 
 EXPECTED_JSAPI_METHODS = {
     "__init__",
@@ -170,9 +170,9 @@ def isolated_db(tmp_path):
 
 
 def test_01_version_sync_and_release_notes():
-    assert version_mod.APP_VERSION == "3.5.2"
+    assert version_mod.parse_version_tuple(version_mod.APP_VERSION) >= (3, 5, 2)
     assert version_mod.BASE_RUNTIME_VERSION == "3.4"
-    assert app_main.BASE_APP_VERSION == "3.5.2"
+    assert app_main.BASE_APP_VERSION == version_mod.APP_VERSION
     assert app_main.BASE_RUNTIME_VERSION == "3.4"
     assert "Sudah Di-PB" in version_mod.APP_RELEASE_NOTES
     assert "Mode Offline" in version_mod.APP_RELEASE_NOTES
@@ -227,13 +227,11 @@ def test_02_zero_break_facade_exports_and_jsapi_49_methods():
     ):
         assert hasattr(api_facade, legacy_sym), f"src.api kehilangan target patch: {legacy_sym}"
 
-    # JsApi exact 49-method parity
+    # JsApi preserves all 49 v3.5.2 methods (and allows newer additive endpoints in v3.5.3+)
     actual_methods = {name for name, _ in inspect.getmembers(JsApi, predicate=inspect.isfunction)}
-    assert len(actual_methods) == 49, (
-        f"Jumlah method JsApi berubah: {len(actual_methods)} != 49; "
-        f"missing={EXPECTED_JSAPI_METHODS - actual_methods}, extra={actual_methods - EXPECTED_JSAPI_METHODS}"
-    )
-    assert actual_methods == EXPECTED_JSAPI_METHODS
+    missing = EXPECTED_JSAPI_METHODS - actual_methods
+    assert not missing, f"Method JsApi v3.5.2 hilang: {missing}"
+    assert len(actual_methods) >= 49
 
 
 # ==============================================================================
@@ -336,7 +334,7 @@ def test_04_jsapi_pb_checklist_e2e_and_new_lpp_session_isolation(isolated_db, tm
     assert db_info == {"success": True, "db_path": isolated_db, "offline": True}
     upd_info = api.get_app_update_info()
     assert upd_info["success"] is True
-    assert upd_info["current_version"] == "3.5.2"
+    assert upd_info["current_version"] == version_mod.APP_VERSION
     assert upd_info["db_path"] == isolated_db
 
     # Upload LPP Session 1
@@ -854,14 +852,14 @@ def test_07_patch_zip_artifact_contents_and_validation():
     )
     val = validate_patch_zip(ACTUAL_PATCH_ZIP, base_runtime_version="3.4")
     assert val["valid"] is True, val.get("error")
-    assert val["version"] == "3.5.2"
+    assert val["version"] == version_mod.APP_VERSION
 
     with zipfile.ZipFile(ACTUAL_PATCH_ZIP, "r") as zf:
         names = set(zf.namelist())
         manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
 
     assert manifest["format"] == PATCH_FORMAT_ID
-    assert manifest["version"] == "3.5.2"
+    assert manifest["version"] == version_mod.APP_VERSION
     assert manifest["min_base_runtime"] == "3.4"
 
     required_entries = [
@@ -949,10 +947,10 @@ def test_08_live_hot_patch_override_subpackages_and_rollback(tmp_path):
     assert res_351["success"] is True, res_351
     mark_boot_healthy(str(override_root))
 
-    # 3. Install ACTUAL dist/Pareto_Update_v3.5.2.zip over existing 3.5.1
+    # 3. Install ACTUAL dist/Pareto_Update_v<APP_VERSION>.zip over existing 3.5.1
     res_352 = apply_patch_zip(ACTUAL_PATCH_ZIP, override_base_dir=str(override_root), base_runtime_version="3.4")
     assert res_352["success"] is True, res_352
-    assert res_352["new_version"] == "3.5.2"
+    assert res_352["new_version"] == version_mod.APP_VERSION
     assert res_352["previous_version"] == "3.5.1"
 
     active_dir = os.path.abspath(str(override_root / "active"))
@@ -1048,7 +1046,7 @@ print(json.dumps({
             f"Module {mod_name} leaked from repo src/: {loaded_file}"
         )
 
-    assert payload["app_version"] == "3.5.2"
+    assert payload["app_version"] == version_mod.APP_VERSION
     assert payload["base_runtime"] == "3.4"
     assert payload["has_set_pb_checked_item"] is True
     assert payload["has_get_pb_checked_items"] is True
@@ -1072,7 +1070,7 @@ print(json.dumps({
     )
     assert boot_proc.returncode == 0, boot_proc.stderr
     boot_data = json.loads(boot_proc.stdout.strip())
-    assert boot_data["app_version"] == "3.5.2"
+    assert boot_data["app_version"] == version_mod.APP_VERSION
     assert boot_data["update_status"]["is_patched"] is True
     assert os.path.normcase(boot_data["html_file"]).startswith(os.path.normcase(active_dir) + os.sep)
     assert not os.path.isfile(get_pending_boot_path(str(override_root)))

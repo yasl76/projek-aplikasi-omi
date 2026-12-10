@@ -14,7 +14,7 @@ import shutil
 import sys
 
 # Versi runtime bawaan installer (.exe) — dijaga sinkron dengan src/version.py
-BASE_APP_VERSION = "3.5.2"
+BASE_APP_VERSION = "3.5.3"
 BASE_RUNTIME_VERSION = "3.4"
 PATCH_FORMAT_ID = "pareto_studio_patch"
 

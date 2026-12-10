@@ -6,12 +6,13 @@ Dipakai oleh main.py (hot-patch loader), src/updater.py, src/api.py, build_exe.p
 import re
 from typing import Tuple
 
-APP_VERSION = "3.5.2"
+APP_VERSION = "3.5.3"
 BASE_RUNTIME_VERSION = "3.4"
+GITHUB_REPO = "yasl76/projek-aplikasi-omi"
 APP_RELEASE_NOTES = (
-    "Fitur Centang 'Sudah Di-PB' persisten per sesi/periode dengan auto-centang saat Copy PLU & progres live, "
-    "label indikator Mode Offline (DB Lokal) di sidebar, modularisasi arsitektur kode Python/CSS/JS, "
-    "serta dokumentasi arsitektur lengkap."
+    "Fitur Update Langsung dari GitHub Releases (Cek & Unduh 1-Klik on-demand dengan mode offline tetap terjaga), "
+    "Centang 'Sudah Di-PB' persisten per sesi/periode dengan auto-centang saat Copy PLU & progres live, "
+    "label Mode Offline (DB Lokal), serta arsitektur modular Zero-Break Facade."
 )
 
 

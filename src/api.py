@@ -63,7 +63,8 @@ from src.category_engine import (
     TTN_JENIS_BARANG_OPTIONS, guess_ttn_jenis_barang,
 )
 from src.updater import (
-    apply_patch_zip, get_update_status, rollback_last_patch,
+    apply_patch_zip, check_github_update, download_and_apply_github_update,
+    get_update_status, rollback_last_patch,
 )
 from src.api_modules import (
     DialogsUpdaterMixin,

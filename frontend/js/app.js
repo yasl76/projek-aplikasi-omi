@@ -513,6 +513,8 @@ function _setUpdateResultBanner(message, isError = false, showRestart = false) {
   }
 }
 
+let _latestGithubRelease = null;
+
 function renderUpdateModalStatus(info) {
   if (!info || !info.success) return;
   _cachedUpdateInfo = info;
@@ -523,6 +525,11 @@ function renderUpdateModalStatus(info) {
   const appliedAtEl = document.getElementById('upd-applied-at');
   const notesEl = document.getElementById('upd-release-notes');
   const rbBtn = document.getElementById('btn-upd-rollback');
+  const ghRepoEl = document.getElementById('upd-github-repo');
+
+  if (ghRepoEl && info.github_repo) {
+    ghRepoEl.textContent = info.github_repo;
+  }
 
   if (curVerEl) curVerEl.textContent = 'v' + (info.current_version || '3.4.0');
   if (modeBadgeEl) {
@@ -573,9 +580,187 @@ async function openUpdateAppModal() {
   const modal = document.getElementById('update-app-modal');
   if (modal) modal.style.display = 'flex';
   _setUpdateResultBanner('');
+  _resetGithubUpdateBox();
   const info = await loadAppUpdateBadge();
   if (info) {
     renderUpdateModalStatus(info);
+  }
+}
+
+function _resetGithubUpdateBox() {
+  _latestGithubRelease = null;
+  const statusEl = document.getElementById('upd-github-status');
+  const notesEl = document.getElementById('upd-github-notes');
+  const installBtn = document.getElementById('btn-upd-install-github');
+  if (statusEl) {
+    statusEl.textContent = 'Klik "Cek Update dari GitHub" saat komputer terhubung internet. Mode harian tetap 100% offline.';
+    statusEl.style.color = '#1E40AF';
+  }
+  if (notesEl) {
+    notesEl.textContent = '';
+    notesEl.style.display = 'none';
+  }
+  if (installBtn) {
+    installBtn.style.display = 'none';
+    installBtn.disabled = false;
+    installBtn.textContent = '⬇️ Unduh & Pasang';
+  }
+}
+
+async function triggerCheckGithubUpdate() {
+  const checkBtn = document.getElementById('btn-upd-check-github');
+  const installBtn = document.getElementById('btn-upd-install-github');
+  const statusEl = document.getElementById('upd-github-status');
+  const notesEl = document.getElementById('upd-github-notes');
+  const repoEl = document.getElementById('upd-github-repo');
+
+  if (checkBtn) {
+    checkBtn.disabled = true;
+    checkBtn.textContent = '⏳ Memeriksa GitHub...';
+  }
+  if (installBtn) installBtn.style.display = 'none';
+  if (notesEl) notesEl.style.display = 'none';
+  if (statusEl) {
+    statusEl.textContent = 'Menghubungi GitHub Releases untuk mengecek versi terbaru...';
+    statusEl.style.color = '#1E40AF';
+  }
+
+  try {
+    if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.check_github_update !== 'function') {
+      if (statusEl) {
+        statusEl.textContent = 'Fitur cek update GitHub belum tersedia di runtime ini.';
+        statusEl.style.color = '#B91C1C';
+      }
+      return;
+    }
+
+    const res = await window.pywebview.api.check_github_update();
+    if (!res || !res.success) {
+      _latestGithubRelease = null;
+      const errMsg = (res && res.error) ? res.error : 'Gagal mengecek update dari GitHub.';
+      if (statusEl) {
+        statusEl.textContent = errMsg;
+        statusEl.style.color = '#B91C1C';
+      }
+      showToast(errMsg, true);
+      return;
+    }
+
+    if (repoEl && res.repo) repoEl.textContent = res.repo;
+    _latestGithubRelease = res;
+
+    if (res.update_available && res.has_patch_asset) {
+      if (statusEl) {
+        statusEl.textContent = `✨ ${res.message || ('Tersedia v' + res.latest_version + ' (' + (res.asset_size_kb || 0) + ' KB)')}`;
+        statusEl.style.color = '#065F46';
+      }
+      if (notesEl && res.release_notes) {
+        notesEl.textContent = res.release_notes;
+        notesEl.style.display = 'block';
+      }
+      if (installBtn) {
+        installBtn.textContent = `⬇️ Unduh & Pasang v${res.latest_version}`;
+        installBtn.style.display = 'inline-flex';
+        installBtn.disabled = false;
+      }
+      showToast(`Tersedia update baru v${res.latest_version} di GitHub!`);
+    } else if (res.update_available && !res.has_patch_asset) {
+      if (statusEl) {
+        statusEl.textContent = res.message || `Versi v${res.latest_version} terdeteksi, namun file patch .zip belum tersedia.`;
+        statusEl.style.color = '#B45309';
+      }
+      if (notesEl && res.release_notes) {
+        notesEl.textContent = res.release_notes;
+        notesEl.style.display = 'block';
+      }
+    } else {
+      if (statusEl) {
+        statusEl.textContent = `✅ ${res.message || ('Aplikasi sudah versi terbaru (v' + (res.current_version || '') + ').')}`;
+        statusEl.style.color = '#065F46';
+      }
+      showToast(`Aplikasi sudah versi terbaru (v${res.current_version || ''}).`);
+    }
+  } catch (err) {
+    const errMsg = 'Gagal menghubungi GitHub: ' + err;
+    if (statusEl) {
+      statusEl.textContent = errMsg;
+      statusEl.style.color = '#B91C1C';
+    }
+    showToast(errMsg, true);
+  } finally {
+    if (checkBtn) {
+      checkBtn.disabled = false;
+      checkBtn.textContent = '🔍 Cek Update dari GitHub';
+    }
+  }
+}
+
+async function triggerInstallGithubUpdate() {
+  const checkBtn = document.getElementById('btn-upd-check-github');
+  const installBtn = document.getElementById('btn-upd-install-github');
+  const statusEl = document.getElementById('upd-github-status');
+
+  if (checkBtn) checkBtn.disabled = true;
+  if (installBtn) {
+    installBtn.disabled = true;
+    installBtn.textContent = '⏳ Mengunduh & memasang...';
+  }
+  if (statusEl) {
+    statusEl.textContent = 'Mengunduh file patch dari GitHub dan memverifikasi keaslian SHA-256...';
+    statusEl.style.color = '#1E40AF';
+  }
+
+  try {
+    if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.install_github_update !== 'function') {
+      _setUpdateResultBanner('API unduh update GitHub belum tersedia di runtime ini.', true, false);
+      return;
+    }
+
+    const rel = _latestGithubRelease || {};
+    const res = await window.pywebview.api.install_github_update(
+      rel.download_url || null,
+      rel.latest_version || null,
+      rel.asset_sha256 || null
+    );
+    if (!res || !res.success) {
+      const errMsg = (res && res.error) ? res.error : 'Gagal mengunduh & memasang update dari GitHub.';
+      _setUpdateResultBanner(errMsg, true, false);
+      if (statusEl) {
+        statusEl.textContent = errMsg;
+        statusEl.style.color = '#B91C1C';
+      }
+      showToast(errMsg, true);
+      if (installBtn) {
+        installBtn.disabled = false;
+        installBtn.textContent = rel.latest_version ? `⬇️ Unduh & Pasang v${rel.latest_version}` : '⬇️ Unduh & Pasang';
+      }
+      return;
+    }
+
+    if (res.status) {
+      renderUpdateModalStatus(res.status);
+    } else {
+      await loadAppUpdateBadge();
+    }
+
+    const okMsg = res.message || `Update ke v${res.new_version} dari GitHub berhasil disiapkan (${res.file_count || 0} file diverifikasi).`;
+    _setUpdateResultBanner(okMsg, false, true);
+    if (statusEl) {
+      statusEl.textContent = `✅ Patch v${res.new_version} berhasil diunduh & diverifikasi dari GitHub.`;
+      statusEl.style.color = '#065F46';
+    }
+    if (installBtn) installBtn.style.display = 'none';
+    showToast(`Patch v${res.new_version} siap! Klik Restart untuk menerapkan.`);
+  } catch (err) {
+    const errMsg = 'Gagal memasang update dari GitHub: ' + err;
+    _setUpdateResultBanner(errMsg, true, false);
+    if (statusEl) {
+      statusEl.textContent = errMsg;
+      statusEl.style.color = '#B91C1C';
+    }
+    showToast(errMsg, true);
+  } finally {
+    if (checkBtn) checkBtn.disabled = false;
   }
 }
 

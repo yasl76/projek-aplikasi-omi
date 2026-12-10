@@ -9,6 +9,8 @@ import webview
 from src.database import get_db_path
 from src.updater import (
     apply_patch_zip,
+    check_github_update,
+    download_and_apply_github_update,
     get_update_status,
     rollback_last_patch,
 )
@@ -206,6 +208,27 @@ class DialogsUpdaterMixin:
                     ),
                 }
             return {"success": False, "error": f"Gagal menerapkan file update: {e}"}
+
+    def check_github_update(self):
+        """Memeriksa versi terbaru secara on-demand dari GitHub Releases tanpa memengaruhi mode offline."""
+        try:
+            return _resolve_api("check_github_update", check_github_update)()
+        except Exception as e:
+            return {"success": False, "error": f"Gagal memeriksa update dari GitHub: {e}"}
+
+    def install_github_update(self, download_url=None, expected_version=None, expected_sha256=None):
+        """Mengunduh patch resmi dari GitHub Releases, memvalidasi keamanan, lalu memasangnya secara atomik."""
+        try:
+            res = _resolve_api("download_and_apply_github_update", download_and_apply_github_update)(
+                download_url=download_url,
+                expected_version=expected_version,
+                expected_sha256=expected_sha256,
+            )
+            if res.get("success"):
+                res["status"] = _resolve_api("get_update_status", get_update_status)()
+            return res
+        except Exception as e:
+            return {"success": False, "error": f"Gagal mengunduh & memasang update dari GitHub: {e}"}
 
     def rollback_app_update(self):
         """Mengembalikan aplikasi 1-klik ke patch sebelumnya atau versi bawaan installer (.exe)."""

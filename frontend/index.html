@@ -995,8 +995,8 @@
         <div class="flex-row" style="gap: 10px;">
           <div class="modal-icon-box modal-icon-blue">🔄</div>
           <div>
-            <div class="section-heading-lg">Update Aplikasi (1-Klik Offline)</div>
-            <div class="section-subtext">Tanpa uninstall &bull; Tanpa setup ulang &bull; Database toko 100% aman</div>
+            <div class="section-heading-lg">Update Aplikasi (GitHub &amp; Offline)</div>
+            <div class="section-subtext">Ambil langsung dari GitHub atau pilih file .zip offline &bull; Database toko 100% aman</div>
           </div>
         </div>
         <button class="modal-close-btn" onclick="closeUpdateAppModal()" title="Tutup Modal">✕</button>
@@ -1024,8 +1024,23 @@
         </div>
       </div>
 
+      <div id="upd-github-box" style="background: #EFF6FF; border: 1px solid #BFDBFE; border-radius: 8px; padding: 11px 13px; font-size: 11.5px; color: #1E3A8A; line-height: 1.45;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+          <div>
+            <div style="font-weight: 700; color: #1E40AF;">🌐 Update Langsung dari GitHub Releases (Opsional)</div>
+            <div style="font-size: 10.5px; color: #3B82F6;">Sumber: <code id="upd-github-repo" style="background: #DBEAFE; color: #1E3A8A; padding: 1px 5px; border-radius: 4px;">yasl76/projek-aplikasi-omi</code></div>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button id="btn-upd-check-github" class="btn btn-secondary btn-sm" style="border-color: #93C5FD; color: #1D4ED8; background: #FFFFFF;" onclick="triggerCheckGithubUpdate()">🔍 Cek Update dari GitHub</button>
+            <button id="btn-upd-install-github" class="btn btn-primary btn-sm" style="display: none;" onclick="triggerInstallGithubUpdate()">⬇️ Unduh &amp; Pasang</button>
+          </div>
+        </div>
+        <div id="upd-github-status" style="font-size: 11px; color: #1E40AF;">Klik "Cek Update dari GitHub" saat komputer terhubung internet. Mode harian tetap 100% offline.</div>
+        <div id="upd-github-notes" style="display: none; margin-top: 6px; padding: 8px 10px; background: #FFFFFF; border: 1px solid #BFDBFE; border-radius: 6px; color: #334155; font-size: 11px; max-height: 110px; overflow-y: auto; white-space: pre-wrap;"></div>
+      </div>
+
       <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; font-size: 11px; color: #475569; line-height: 1.5;">
-        <div style="font-weight: 700; color: #0F172A; margin-bottom: 3px;">Cara Update Cepat (~150 KB):</div>
+        <div style="font-weight: 700; color: #0F172A; margin-bottom: 3px;">Alternatif Update Offline Manual (~250 KB):</div>
         <div>1. Klik tombol <strong>Pilih File Update (.zip)</strong> di bawah lalu pilih file <code>Pareto_Update_v*.zip</code>.</div>
         <div>2. Sistem otomatis memverifikasi keaslian SHA-256, sintaks kode, &amp; mode offline tanpa menyentuh database toko.</div>
         <div>3. Klik <strong>Restart Aplikasi Sekarang</strong> — versi baru langsung aktif dalam hitungan detik.</div>
