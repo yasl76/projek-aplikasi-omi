@@ -31,14 +31,22 @@ jobs:
       - name: Bangun & verifikasi paket patch offline (.zip)
         id: build_patch
         shell: python
+        env:
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
         run: |
           import hashlib
           import os
           import re
+          import sys
+
+          ws = os.getcwd()
+          if ws not in sys.path:
+              sys.path.insert(0, ws)
+
           from build_patch import build_patch
           from src.version import APP_RELEASE_NOTES, APP_VERSION, BASE_RUNTIME_VERSION
 
-          res = build_patch()
+          res = build_patch(workspace=ws)
           zip_path = res["output_path"]
           h = hashlib.sha256()
           with open(zip_path, "rb") as f:
@@ -77,7 +85,7 @@ jobs:
 
           tag_from_ref = os.environ.get("GITHUB_REF_NAME", "")
           ref_type = os.environ.get("GITHUB_REF_TYPE", "")
-          input_tag = "${{ inputs.tag_name }}".strip()
+          input_tag = os.environ.get("INPUT_TAG_NAME", "").strip()
           tag_name = input_tag or (tag_from_ref if ref_type == "tag" else f"v{APP_VERSION}")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
