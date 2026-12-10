@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistem Analisa Pareto &amp; Tren Toko</title>
+  <!-- OFFLINE TAILWIND & MODULAR CRISP STYLESHEETS (ZERO CDN) -->
+  <link rel="stylesheet" href="css/tailwind.min.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/views.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+
+  <div class="app-container">
+
+    <!-- LEFT SIDEBAR (4 CORE TABS) -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">P</div>
+        <div>
+          <div class="brand-title">Pareto Studio</div>
+          <div class="brand-sub" id="store-label">Minimarket Analytics</div>
+        </div>
+      </div>
+
+      <div class="nav-section">
+        <div class="nav-label">Modul Utama</div>
+        <button class="nav-btn active" data-nav="dashboard" onclick="switchNav('dashboard', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-btn" data-nav="pareto" onclick="switchNav('pareto', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Analisis Pareto</span>
+        </button>
+        <button class="nav-btn" data-nav="pb" onclick="switchNav('pb', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Order &amp; Stok</span>
+        </button>
+        <button class="nav-btn" data-nav="trend" onclick="switchNav('trend', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <span>Tren 12 Bulan</span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-offline-status"><span class="status-dot"></span><span id="sidebar-offline-label" title="Database lokal SQLite aktif (100% offline)">Mode Offline (DB Lokal)</span></div>
+        <div class="sidebar-version-group">
+          <span id="app-version-badge" style="font-weight: 600;">v3.0</span>
+          <button id="btn-open-update-modal" class="btn btn-secondary btn-sm btn-xs-compact" onclick="openUpdateAppModal()" title="Update aplikasi 1-klik tanpa uninstall">🔄 Update</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+      <!-- TOP HEADER (CLEAN & MINIMALIST WITH PERIODS MODAL TRIGGER) -->
+      <header class="header">
+        <div class="header-left">
+          <div class="page-title" id="page-title-text">Dashboard Ringkasan</div>
+          <span class="header-divider">|</span>
+          <div class="period-picker" style="display: flex; align-items: center; gap: 8px;">
+            <span>Periode:</span>
+            <select id="global-period-select" class="select-input" onchange="onPeriodChange()">
+              <option value="">Memuat periode...</option>
+            </select>
+            <button class="btn btn-secondary btn-sm" id="btn-open-periods-modal" onclick="openPeriodsModal()" title="Kelola arsip &amp; unggah laporan bulanan">
+              📅 Kelola Periode
+            </button>
+          </div>
+        </div>
+        <div class="header-right">
+          <button class="btn btn-secondary btn-sm" id="btn-refresh-app" onclick="refreshActiveView()" title="Muat ulang data dari database (F5)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- VIEW 1: DASHBOARD REKAPAN PARETO LINTAS-BULAN DINAMIS -->
+      <div id="view-dashboard" class="view-container active">
+        <!-- BAR CAKUPAN REKAPAN LINTAS-BULAN -->
+        <div class="card card-compact card-accent-blue flex-between" id="dashboard-scope-bar">
+          <div class="flex-row" style="gap: 10px;">
+            <span class="section-label-xs">Cakupan Dashboard:</span>
+            <div class="btn-pill-group" id="dash-scope-pills">
+              <button class="btn-pill active" id="btn-dash-scope-all" onclick="setDashboardScope('ALL', this)">📊 Semua Bulan</button>
+              <button class="btn-pill" id="btn-dash-scope-last3" onclick="setDashboardScope('LAST_3', this)">3 Bulan Terakhir</button>
+              <button class="btn-pill" id="btn-dash-scope-last6" onclick="setDashboardScope('LAST_6', this)">6 Bulan Terakhir</button>
+              <button class="btn-pill" id="btn-dash-scope-single" onclick="setDashboardScope('SINGLE', this)">Bulan Aktif</button>
+            </div>
+            <span class="badge badge-stable" id="dash-scope-badge" style="font-size: 11px;">Memuat cakupan periode...</span>
+          </div>
+          <div class="flex-row">
+            <button class="btn btn-secondary btn-sm" id="btn-export-dash-recap" onclick="exportDashboardRecapExcel()" title="Ekspor laporan rekapitulasi konsolidasi ke Excel">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Ekspor Rekap Excel</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 4 KPI CARDS -->
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="card-title" id="kpi-total-title">Total Penjualan Toko</div>
+            <div class="card-value" id="kpi-total-sales">Rp 0</div>
+            <div class="card-sub" id="kpi-total-qty">0 Unit Terjual • 0 SKU</div>
+          </div>
+          <div class="card">
+            <div class="card-title card-title-split">
+              <span>Kelas A (Vital)</span>
+              <span class="badge badge-a">80% Omset</span>
+            </div>
+            <div class="card-value" id="kpi-a-sales">Rp 0</div>
+            <div class="card-sub" id="kpi-a-sku">0 SKU (0% SKU)</div>
+          </div>
+          <div class="card">
+            <div class="card-title card-title-split">
+              <span>Kelas B (Sekunder)</span>
+              <span class="badge badge-b">15% Omset</span>
+            </div>
+            <div class="card-value" id="kpi-b-sales">Rp 0</div>
+            <div class="card-sub" id="kpi-b-sku">0 SKU (0% SKU)</div>
+          </div>
+          <div class="card">
+            <div class="card-title card-title-split">
+              <span>Kelas C (Pelengkap)</span>
+              <span class="badge badge-c">5% Omset</span>
+            </div>
+            <div class="card-value" id="kpi-c-sales">Rp 0</div>
+            <div class="card-sub" id="kpi-c-sku">0 SKU (0% SKU)</div>
+          </div>
+        </div>
+
+        <!-- PERBANDINGAN PERKEMBANGAN OMSET ANTAR-BULAN & BAR PARETO 80/20 -->
+        <div class="dash-compare-grid">
+          <!-- KARTU PERBANDINGAN OMSET ANTAR-BULAN -->
+          <div class="card" id="dash-monthly-comparison-card">
+            <div class="flex-between">
+              <div>
+                <div class="section-heading">Perbandingan Perkembangan Omset Antar-Bulan</div>
+                <div class="section-subtext" id="dash-monthly-comparison-sub">Pertumbuhan omset bulanan &amp; cakupan SKU</div>
+              </div>
+            </div>
+            <div id="dash-monthly-bars-container" class="dash-monthly-bars">
+              <div style="font-size: 12px; color: #94A3B8;">Memuat perbandingan bulanan...</div>
+            </div>
+          </div>
+
+          <!-- PARETO PROPORTIONAL CONTRIBUTION BAR -->
+          <div class="card">
+            <div class="section-heading">Proporsi Distribusi Omset Pareto (80 / 15 / 5)</div>
+            <div class="section-subtext">Analisis beban penjualan berdasarkan Prinsip Pareto 80/20</div>
+            <div class="pareto-bar-wrapper" style="margin-top: 14px;">
+              <div class="pareto-bar">
+                <div id="bar-a" class="bar-seg-a" style="width: 80%;"></div>
+                <div id="bar-b" class="bar-seg-b" style="width: 15%;"></div>
+                <div id="bar-c" class="bar-seg-c" style="width: 5%;"></div>
+              </div>
+            </div>
+            <div class="pareto-legend" style="margin-top: 10px;">
+              <div class="legend-item"><span class="legend-color bar-seg-a"></span><span id="legend-text-a">Kelas A (80% Omset)</span></div>
+              <div class="legend-item"><span class="legend-color bar-seg-b"></span><span id="legend-text-b">Kelas B (15% Omset)</span></div>
+              <div class="legend-item"><span class="legend-color bar-seg-c"></span><span id="legend-text-c">Kelas C (5% Omset)</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TABEL RINGKAS PRODUK & PERGERAKAN KELAS -->
+        <div class="table-container">
+          <div class="table-toolbar" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <div style="font-weight: 700; font-size: 13px; color: #0F172A;" id="dash-table-title">10 Produk Vital Teratas</div>
+              <div class="btn-pill-group" id="dash-table-filter-pills">
+                <button class="btn-pill active" id="btn-dash-filter-top10" onclick="setDashboardTableFilter('TOP_10', this)">🏆 Top 10 Terlaris</button>
+                <button class="btn-pill" id="btn-dash-filter-stable-a" onclick="setDashboardTableFilter('STABLE_A', this)">⭐ Konsisten Kelas A</button>
+                <button class="btn-pill" id="btn-dash-filter-up" onclick="setDashboardTableFilter('UP', this)">📈 Naik Kelas</button>
+                <button class="btn-pill" id="btn-dash-filter-down" onclick="setDashboardTableFilter('DOWN', this)">📉 Turun Kelas</button>
+              </div>
+              <div class="metric-toggle-group" id="dash-metric-toggle">
+                <button class="metric-toggle-btn active" id="btn-dash-metric-sales" onclick="setDashboardMetric('sales', this)">💰 Omset Rp</button>
+                <button class="metric-toggle-btn" id="btn-dash-metric-qty" onclick="setDashboardMetric('qty', this)">📦 Qty Pcs</button>
+              </div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="switchNav('pareto')">Lihat Seluruh Barang &rarr;</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 40px;">#</th>
+                <th style="width: 90px;">PLU</th>
+                <th>Nama Barang</th>
+                <th style="width: 175px;">Lokasi Rak / Jalur</th>
+                <th class="center" style="width: 145px;">Kelas &amp; Riwayat</th>
+                <th class="num">Terjual</th>
+                <th class="num">Total Omset</th>
+                <th class="num">% Kumulatif</th>
+                <th class="center" style="width: 90px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-top10-body">
+              <tr><td colspan="9" class="center" style="padding: 24px; color: #94A3B8;">Memuat data...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- VIEW 2: PARETO ANALYSIS (10 COLUMNS, COMPACT SINGLE-ROW TOOLBAR) -->
+      <div id="view-pareto" class="view-container">
+        <div class="table-container">
+          <!-- MODE & DUAL METRIC SELECTOR STRIP -->
+          <div class="table-mode-bar" id="pareto-mode-bar">
+            <div class="flex-row-md">
+              <div class="flex-row" style="gap: 6px;">
+                <span class="section-label-xs">Mode Tabel:</span>
+                <div class="btn-pill-group" id="pareto-mode-pills">
+                  <button class="btn-pill active" id="btn-mode-all" onclick="setParetoMode('ALL', this)">📋 Semua Barang</button>
+                  <button class="btn-pill" id="btn-mode-topflop" onclick="setParetoMode('TOP_FLOP', this)">⚖️ Top 50 &amp; Flop 50</button>
+                </div>
+              </div>
+
+              <!-- Metric Toggle (Visible ONLY when Top 50 & Flop 50 mode is active) -->
+              <div id="pareto-metric-container" style="display: none; align-items: center; gap: 6px; padding-left: 12px; border-left: 1px solid #CBD5E1;">
+                <span class="section-label-xs">Pilihan Metrik:</span>
+                <div class="btn-pill-group" id="pareto-metric-pills">
+                  <button class="btn-pill active" id="btn-metric-sales" onclick="setTopFlopMetric('sales', this)">💰 Omzet Rp</button>
+                  <button class="btn-pill" id="btn-metric-qty" onclick="setTopFlopMetric('qty', this)">📦 Kuantitas Pcs</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="pareto-mode-info-badge" style="font-size: 11px; color: #64748B; font-weight: 500;">
+              <span id="pareto-mode-desc-text">Menampilkan seluruh data klasifikasi Pareto ABC</span>
+            </div>
+          </div>
+
+          <!-- COLLAPSIBLE MODIS RACK PRODUCTIVITY SUMMARY STRIP -->
+          <div id="pareto-rack-summary-container" style="padding: 10px 16px; background: #FFFFFF; border-bottom: 1px solid #E2E8F0; display: none;"></div>
+
+          <!-- SINGLE-ROW COMPACT TOOLBAR (MODIS-FIRST) -->
+          <div class="table-toolbar">
+            <div class="flex-row">
+              <input type="text" id="pareto-search" class="search-input" placeholder="Cari nama, PLU, rak MODIS, atau divisi..." oninput="onParetoFilterChange()">
+
+              <select id="pareto-modis-select" class="select-input" style="min-width: 230px;" onchange="onParetoModisChange()" title="Filter berdasarkan lokasi Rak MODIS atau Jalur TTN">
+                <option value="ALL">📍 Semua Rak &amp; Jalur</option>
+                <option value="TTN_74">🌾 Produk TTN / Grosir 74</option>
+                <option value="NON_MODIS_REG">📦 Non-MODIS (Belum di Rak)</option>
+              </select>
+
+              <label id="pareto-hide-nonretail-label" class="filter-checkbox-chip" title="Sembunyikan sementara bahan baku, konversi internal, &amp; YCG dari tampilan tabel (arsip omset resmi tidak berubah)">
+                <input type="checkbox" id="pareto-hide-nonretail" onchange="onParetoHideNonRetailChange()">
+                <span>Sembunyikan Non-Ritel/YCG</span>
+              </label>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <div class="btn-pill-group" id="pareto-class-pills">
+                <button class="btn-pill active" onclick="setClassFilter('', this)">Semua Kelas</button>
+                <button class="btn-pill" onclick="setClassFilter('A', this)">Kelas A</button>
+                <button class="btn-pill" onclick="setClassFilter('B', this)">Kelas B</button>
+                <button class="btn-pill" onclick="setClassFilter('C', this)">Kelas C</button>
+              </div>
+
+              <button class="btn btn-secondary btn-sm" onclick="exportCurrentPeriodExcel()" title="Ekspor data tabel Pareto periode ini ke file Excel">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Ekspor Excel
+              </button>
+            </div>
+          </div>
+
+          <!-- 10-COLUMN PARETO TABLE (MODIS-FIRST) -->
+          <table id="pareto-table">
+            <thead>
+              <tr>
+                <th style="width: 42px;">#</th>
+                <th style="width: 95px;">PLU</th>
+                <th>Nama Produk</th>
+                <th style="width: 195px;">Lokasi Rak / Jalur</th>
+                <th class="center" style="width: 75px;">Kelas</th>
+                <th class="num">Terjual</th>
+                <th class="num">Harga (Rp)</th>
+                <th class="num">Omset (Rp)</th>
+                <th class="num">% Kum.</th>
+                <th class="center" style="width: 72px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="pareto-table-body">
+              <tr id="pareto-initial-row"><td colspan="10" class="center" style="padding: 30px; color: #94A3B8;">Memuat data...</td></tr>
+            </tbody>
+          </table>
+
+          <div class="table-footer">
+            <span id="pareto-count-info">Menampilkan 0 barang</span>
+            <div style="display: flex; gap: 6px;">
+              <button class="btn btn-secondary btn-sm" id="btn-prev-page" onclick="changePage(-1)">Sebelumnya</button>
+              <span id="page-num-info" style="align-self: center; font-weight: 600;">Hal 1</span>
+              <button class="btn btn-secondary btn-sm" id="btn-next-page" onclick="changePage(1)">Selanjutnya</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 3: UNIFIED ORDER & STOK (PB INDOGROSIR + PANTAUAN STOK TTN) -->
+      <div id="view-pb" class="view-container">
+
+        <!-- SUB-TAB BAR & UNIFIED LPP UPLOAD (v3.5) -->
+        <div class="card card-compact flex-between">
+          <div class="flex-row">
+            <span class="section-label-xs">Order &amp; Stok:</span>
+            <div class="btn-pill-group" id="pb-subtab-pills">
+              <button class="btn-pill active" id="btn-pb-subtab-indogrosir" onclick="switchPbSubTab('indogrosir')">🏢 Order PB Indogrosir (DC)</button>
+              <button class="btn-pill" id="btn-pb-subtab-ttn" onclick="switchPbSubTab('ttn')">🌾 Pantauan Stok TTN (74)</button>
+              <button class="btn-pill" id="btn-pb-subtab-planogram" onclick="switchPbSubTab('planogram')">📐 Audit Rak &amp; Planogram</button>
+            </div>
+          </div>
+          <div class="flex-row">
+            <button class="btn btn-primary btn-success btn-sm" id="btn-upload-daily-pb" onclick="triggerUploadDailyPb()" title="1 klik memperbarui data stok Order PB, Pantauan TTN, &amp; Modal Audit Rak sekaligus">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>+ Unggah LPP Terbaru</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-PANEL 1: ORDER PB INDOGROSIR (DC) -->
+        <div id="pb-panel-indogrosir" class="panel-stack" style="display: flex;">
+
+          <!-- DATA SOURCE CONTROL BAR (COMPACT) -->
+          <div class="card card-compact card-accent-emerald flex-between" id="pb-source-banner">
+            <div class="flex-row" style="gap: 10px;">
+              <div id="pb-source-icon" class="pb-source-icon">🟢</div>
+              <div>
+                <div class="flex-row">
+                  <span class="section-heading" id="pb-source-title">Sumber Data: Laporan Stok Harian Aktif</span>
+                  <span class="badge badge-up" id="pb-source-badge">Stok Harian Terisolasi</span>
+                </div>
+                <div class="section-subtext" id="pb-source-desc">
+                  Data draf PB disimpan aman di database lokal. Produk YCG dikecualikan otomatis.
+                </div>
+              </div>
+            </div>
+
+            <div class="flex-row">
+              <button class="btn btn-secondary btn-sm" id="btn-pb-fallback" onclick="togglePbSourceFallback()" style="font-size: 11px;">
+                <span id="btn-pb-fallback-label">Gunakan Data Periode Terakhir</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 KPI CARDS FOR PB INDOGROSIR -->
+          <div class="kpi-grid">
+            <div class="card">
+              <div class="card-title" id="pb-kpi-budget-title">Est. Kebutuhan Modal Order</div>
+              <div class="card-value" id="pb-kpi-budget">Rp 0</div>
+              <div class="card-sub" id="pb-kpi-units">0 Unit Fisik Order</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Stok Habis Total (OOS)</span>
+                <span class="badge badge-down">Darurat</span>
+              </div>
+              <div class="card-value font-danger" id="pb-kpi-oos">0 SKU</div>
+              <div class="card-sub" id="pb-kpi-oos-sub">Stok di rak/gudang 0 Pcs</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Stok Menipis</span>
+                <span class="badge badge-warning">Perlu Order</span>
+              </div>
+              <div class="card-value text-orange" id="pb-kpi-a-kritis">0 SKU</div>
+              <div class="card-sub" id="pb-kpi-reorder-sub">0 SKU Perlu Restock</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Stok Berlebih</span>
+                <span class="badge badge-purple-soft">Modal Tertahan</span>
+              </div>
+              <div class="card-value font-purple" id="pb-kpi-overload">0 SKU</div>
+              <div class="card-sub" id="pb-kpi-overload-sub">Tertahan: Rp 0</div>
+            </div>
+          </div>
+
+          <!-- 9-COLUMN PB INDOGROSIR TABLE (PARETO x LPP HYBRID + CLIENT-SIDE INSTANT SEARCH) -->
+          <div class="table-container">
+            <div class="table-toolbar pb-toolbar-stacked">
+              <!-- BARIS 1: SEARCH INSTAN + 5 STATUS PILL KONSISTEN + AKSI POS/EXCEL -->
+              <div class="pb-toolbar-row">
+                <div class="flex-row" style="flex: 1; min-width: 280px;">
+                  <input type="text" id="pb-search" class="search-input" style="min-width: 250px; flex: 1; max-width: 360px;" placeholder="Cari nama barang, PLU (7770/0007770), atau rak MODIS..." oninput="onPbFilterChange()">
+
+                  <div class="btn-pill-group" id="pb-stock-pills">
+                    <button class="btn-pill active" data-filter="RESTOCK" onclick="setPbStockFilter('RESTOCK', this)">🛒 Perlu Order <span id="pb-cnt-restock" class="pill-count"></span></button>
+                    <button class="btn-pill" data-filter="OOS" onclick="setPbStockFilter('OOS', this)">🚨 Habis (OOS) <span id="pb-cnt-oos" class="pill-count"></span></button>
+                    <button class="btn-pill" data-filter="MENIPIS" onclick="setPbStockFilter('MENIPIS', this)">⚡ Menipis <span id="pb-cnt-menipis" class="pill-count"></span></button>
+                    <button class="btn-pill" data-filter="OVERLOAD" onclick="setPbStockFilter('OVERLOAD', this)" style="border-color: #DDD6FE; color: #7C3AED;">🟣 Berlebih <span id="pb-cnt-overload" class="pill-count"></span></button>
+                    <button class="btn-pill" data-filter="ALL" onclick="setPbStockFilter('ALL', this)">📦 Semua SKU <span id="pb-cnt-all" class="pill-count"></span></button>
+                  </div>
+                </div>
+
+                <div class="flex-row">
+                  <button class="btn btn-secondary btn-sm" id="btn-copy-all-pb-plu" onclick="copyAllPbOrderPlus()" title="Salin seluruh nomor PLU 7-digit yang memiliki Order &gt; 0 ke clipboard POS">
+                    <span>📋 Copy Semua PLU Order</span>
+                  </button>
+                  <button class="btn btn-secondary btn-sm" id="btn-export-pb" onclick="exportPbExcelFile()">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span id="btn-export-pb-label">Ekspor Formulir PB Indogrosir</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- BARIS 2: FILTER KELAS PARETO + RAK MODIS + SORTIR (MODIS-FIRST) -->
+              <div class="pb-toolbar-subrow">
+                <div class="btn-pill-group" id="pb-class-pills">
+                  <button class="btn-pill active" data-cls="ALL" onclick="setPbClassFilter('ALL', this)">Semua Kelas</button>
+                  <button class="btn-pill" data-cls="A" onclick="setPbClassFilter('A', this)">🏆 Kelas A</button>
+                  <button class="btn-pill" data-cls="B" onclick="setPbClassFilter('B', this)">⭐ Kelas B</button>
+                  <button class="btn-pill" data-cls="C" onclick="setPbClassFilter('C', this)">Kelas C</button>
+                  <button class="btn-pill" data-cls="LPP_ONLY" onclick="setPbClassFilter('LPP_ONLY', this)" title="Barang baru / non-Pareto yang hanya ada di LPP">🆕 LPP Only</button>
+                  <button class="btn-pill" data-cls="PARETO_ONLY" onclick="setPbClassFilter('PARETO_ONLY', this)" title="Barang yang ada di Pareto bulanan tetapi tidak tercetak di LPP terbaru" style="border-color: #FDE68A; color: #B45309;">⚠️ Cek LPP <span id="pb-cnt-pareto-only" class="pill-count"></span></button>
+                </div>
+
+                <div class="flex-row">
+                  <label class="filter-checkbox-chip" title="Sertakan barang BKL supplier langsung (Mr. Bread, Wall's, Yakult, Arnon) ke daftar &amp; ekspor PB Indogrosir">
+                    <input type="checkbox" id="pb-include-bkl" onchange="onPbIncludeBklChange(this.checked)">
+                    <span>🚚 Sertakan BKL <span id="pb-cnt-bkl" style="color: #64748B;"></span></span>
+                  </label>
+
+                  <select id="pb-modis-select" class="select-input" style="min-width: 240px;" onchange="onPbModisFilterChange()" title="Filter berdasarkan lokasi Rak MODIS">
+                    <option value="ALL">📍 Semua Rak MODIS</option>
+                  </select>
+
+                  <select id="pb-sort-select" class="select-input" onchange="onPbSortChange()" title="Urutan prioritas tabel PB">
+                    <option value="PARETO_PRIORITY">🏆 Urut: Prioritas Pareto × Stok</option>
+                    <option value="SALES_DESC">💰 Urut: Omset Pareto Tertinggi</option>
+                    <option value="ORDER_DESC">📦 Urut: Order (Pcs) Tertinggi</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- BARIS 3: PROGRES CENTANG "SUDAH DI-PB" (v3.5.2) -->
+              <div class="pb-checklist-strip">
+                <div class="flex-row">
+                  <span class="badge pb-progress-pill" id="pb-checked-progress" title="Progres barang yang sudah dicentang / di-copy ke POS">✅ Sudah Di-PB: 0 / 0</span>
+                  <span class="pb-checklist-hint">Klik <strong>📋 Copy</strong> PLU otomatis menandai barang sudah di-PB.</span>
+                </div>
+                <div class="flex-row">
+                  <label class="filter-checkbox-chip" title="Sembunyikan barang yang sudah dicentang agar fokus ke sisa yang belum di-PB">
+                    <input type="checkbox" id="pb-hide-checked" onchange="onPbHideCheckedChange(this.checked)">
+                    <span>Sembunyikan Sudah Di-PB</span>
+                  </label>
+                  <button class="btn btn-secondary btn-sm" id="btn-reset-pb-checked" onclick="resetPbCheckedItems()" title="Bersihkan semua centang pada sesi LPP ini">↺ Reset Centang</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- CROSS-TAB SEARCH HINT BANNER (OPSI 3A) -->
+            <div id="pb-search-hint-banner" class="pb-search-hint-banner"></div>
+
+            <table id="pb-table">
+              <thead>
+                <tr>
+                  <th style="width: 62px;">☑ #</th>
+                  <th style="width: 115px;">PLU</th>
+                  <th>Nama Produk</th>
+                  <th style="width: 195px;">Lokasi Rak MODIS</th>
+                  <th class="center" style="width: 82px;">Kelas</th>
+                  <th class="num" style="width: 72px;">Stok</th>
+                  <th class="num" style="width: 64px;">PKM</th>
+                  <th class="num" style="width: 135px;">Performa Jual</th>
+                  <th class="num" style="width: 120px; color: #0F172A; font-weight: 700;">Order (Pcs)</th>
+                </tr>
+              </thead>
+              <tbody id="pb-table-body">
+                <tr><td colspan="9" class="center table-empty-cell">Memuat data rekomendasi pengadaan...</td></tr>
+              </tbody>
+            </table>
+
+            <div class="table-footer" style="flex-wrap: wrap; gap: 10px;">
+              <span id="pb-footer-info">Menampilkan 0 barang</span>
+              <div id="pb-pagination-bar" class="pagination-group">
+                <button class="btn btn-secondary btn-sm" id="pb-btn-prev" onclick="changePbPage(-1)" disabled>&larr; Sebelumnya</button>
+                <span id="pb-page-info" class="pagination-info">Halaman 1 / 1</span>
+                <button class="btn btn-secondary btn-sm" id="pb-btn-next" onclick="changePbPage(1)" disabled>Berikutnya &rarr;</button>
+              </div>
+              <span id="pb-footer-budget" style="font-weight: 700; color: #0F172A;">Total Estimasi: Rp 0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-PANEL 2: PELACAKAN STOK BARANG TTN (TITAN / GROSIR 74) -->
+        <div id="pb-panel-ttn" class="panel-stack" style="display: none;">
+
+          <!-- HEADER SECTION & ACTION BAR -->
+          <div class="card card-accent-emerald flex-between" style="padding: 16px 20px;">
+            <div class="flex-row-md">
+              <div class="modal-icon-box modal-icon-emerald">🌾</div>
+              <div>
+                <div class="flex-row">
+                  <span class="section-heading-lg">Pelacakan Stok Barang TTN (Titan / Grosir 74)</span>
+                  <span class="badge badge-up" id="ttn-header-badge">Multi-Snapshot</span>
+                </div>
+                <div class="section-subtext">
+                  Prioritas utama barang kosong (OOS) beromset tertinggi dan riwayat pergerakan stok harian.
+                </div>
+              </div>
+            </div>
+
+            <div class="flex-row">
+              <button class="btn btn-secondary btn-sm" id="btn-ttn-export" onclick="exportTtnExcel()" title="Ekspor daftar belanja TTN tercentang ke berkas Microsoft Excel (.xlsx)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span id="btn-ttn-export-label">Ekspor Excel TTN (0)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 KPI SUMMARY CARDS -->
+          <div class="kpi-grid">
+            <div class="card">
+              <div class="card-title">Total SKU TTN</div>
+              <div class="card-value" id="ttn-kpi-total">0 SKU</div>
+              <div class="card-sub" id="ttn-kpi-total-sub">Total portofolio barang TTN</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Stok Tersedia</span>
+                <span class="badge badge-up">Tersedia</span>
+              </div>
+              <div class="card-value text-emerald" id="ttn-kpi-in-stock">0 SKU</div>
+              <div class="card-sub" id="ttn-kpi-in-stock-sub">Sisa stok fisik &gt; 0 pcs</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Stok Habis (OOS)</span>
+                <span class="badge badge-down">Darurat</span>
+              </div>
+              <div class="card-value font-danger" id="ttn-kpi-oos">0 SKU</div>
+              <div class="card-sub" id="ttn-kpi-oos-sub">0 SKU defisit / kosong</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Tingkat OOS</span>
+                <span class="badge badge-warning" id="ttn-kpi-rate-badge">Rasio</span>
+              </div>
+              <div class="card-value text-orange" id="ttn-kpi-oos-rate">0.0%</div>
+              <div class="card-sub" id="ttn-kpi-oos-rate-sub">Persentase barang kosong</div>
+            </div>
+          </div>
+
+          <!-- RESPONSIVE DATA TABLE CONTAINER -->
+          <div class="table-container">
+            <div class="table-toolbar">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <input type="text" id="ttn-search-input" class="search-input" placeholder="Cari nama barang atau nomor PLU TTN..." oninput="onTtnSearchInput()">
+
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <span style="font-size: 11px; font-weight: 600; color: #64748B;">Snapshot:</span>
+                  <select id="ttn-date-select" class="select-input" onchange="onTtnDateChange()">
+                    <option value="">Memuat tanggal...</option>
+                  </select>
+                </div>
+
+                <div class="btn-pill-group" id="ttn-status-pills">
+                  <button class="btn-pill active" id="ttn-pill-all" onclick="setTtnStatusFilter('ALL', this)">Semua (<span id="ttn-pill-count-all">0</span>)</button>
+                  <button class="btn-pill" id="ttn-pill-available" onclick="setTtnStatusFilter('AVAILABLE', this)">🟢 Tersedia (<span id="ttn-pill-count-available">0</span>)</button>
+                  <button class="btn-pill" id="ttn-pill-oos" onclick="setTtnStatusFilter('OOS', this)">🔴 Habis (OOS) (<span id="ttn-pill-count-oos">0</span>)</button>
+                </div>
+              </div>
+
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span id="ttn-table-quick-info" style="font-size: 11px; color: #64748B; font-weight: 500;"></span>
+              </div>
+            </div>
+
+            <table id="ttn-table">
+              <thead>
+                <tr>
+                  <th style="width: 36px;" class="center">
+                    <input type="checkbox" id="ttn-select-all-cb" onchange="toggleSelectAllTtn(this.checked)" title="Pilih / Batalkan Semua Baris TTN">
+                  </th>
+                  <th style="width: 38px;" class="center">#</th>
+                  <th style="width: 90px;" class="center">PLU</th>
+                  <th>Nama Barang TTN</th>
+                  <th style="width: 175px;">Jenis Barang</th>
+                  <th style="width: 70px;" class="center">Kelas</th>
+                  <th style="width: 85px;" class="num">Sisa Stok</th>
+                  <th style="width: 75px;" class="num">Terjual</th>
+                  <th style="width: 70px;" class="num">PKM</th>
+                  <th style="width: 115px;" class="num">Omzet (Rp)</th>
+                  <th style="width: 110px;" class="center">Status</th>
+                  <th style="width: 85px;" class="center">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="ttn-table-body">
+                <tr><td colspan="12" class="center" style="padding: 36px; color: #94A3B8;">Memuat data pelacakan stok TTN...</td></tr>
+              </tbody>
+            </table>
+
+            <div class="table-footer">
+              <span id="ttn-count-info">Menampilkan 0 barang</span>
+              <span id="ttn-footer-total-sales" style="font-weight: 700; color: #0F172A;">Total Omset: Rp 0</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- SUB-PANEL 3: AUDIT RAK & PLANOGRAM MODIS (v3.5 — PENGGANTI KESEHATAN STOK) -->
+        <div id="pb-panel-planogram" class="panel-stack" style="display: none;">
+          <!-- HEADER & CONTROLS -->
+          <div class="card card-accent-blue flex-between" style="padding: 14px 20px;">
+            <div class="flex-row-md">
+              <div class="modal-icon-box modal-icon-blue">📐</div>
+              <div>
+                <div class="flex-row">
+                  <span class="section-heading-lg">Audit Rak &amp; Planogram MODIS</span>
+                  <span class="badge badge-stable" id="planogram-scope-badge">Memuat cakupan...</span>
+                </div>
+                <div class="section-subtext" id="planogram-source-desc">
+                  Otomatis dihitung dari Master MODIS, Pareto Bulan Penuh, &amp; LPP terbaru (0 file tambahan).
+                </div>
+              </div>
+            </div>
+            <div class="flex-row">
+              <select id="planogram-scope-select" class="select-input" onchange="onPlanogramScopeChange()" title="Rentang bulan penuh Pareto untuk evaluasi rak">
+                <option value="LAST_3">📅 3 Bulan Terakhir</option>
+                <option value="ALL">📊 Semua Bulan Penuh</option>
+                <option value="LATEST">📆 Bulan Penuh Terakhir</option>
+              </select>
+              <label class="filter-checkbox-chip" title="Sembunyikan rak YCG, Bakery konsinyasi, Cooler Walls, Materai, &amp; rak operasional kosong">
+                <input type="checkbox" id="planogram-hide-special" onchange="onPlanogramScopeChange()">
+                <span>Sembunyikan Rak Khusus</span>
+              </label>
+              <button class="btn btn-secondary btn-sm" id="btn-planogram-upload-modis" onclick="triggerUploadModis()" title="Perbarui Master MODIS (.xlsx)">📍 Update MODIS</button>
+              <button class="btn btn-primary btn-sm" id="btn-planogram-export" onclick="exportPlanogramAuditExcelFile()">📥 Ekspor Audit Excel (.xlsx)</button>
+            </div>
+          </div>
+
+          <!-- 4 CLICKABLE KPI CARDS -->
+          <div class="kpi-grid">
+            <div class="card card-clickable" onclick="setPlanogramActionTab('ALL')" title="Klik untuk tampilkan seluruh SKU MODIS">
+              <div class="card-title">Efisiensi Rak MODIS</div>
+              <div class="card-value" id="planogram-kpi-eff">0%</div>
+              <div class="card-sub" id="planogram-kpi-eff-sub">0 dari 0 SKU aktif A/B</div>
+            </div>
+            <div class="card card-clickable" onclick="setPlanogramActionTab('REMOVE_OR_CLEAR')" title="Klik untuk melihat daftar barang mati di rak">
+              <div class="card-title card-title-split">
+                <span>Mati di Rak (0 Jual)</span>
+                <span class="badge badge-down">Keluarkan</span>
+              </div>
+              <div class="card-value font-danger" id="planogram-kpi-dead">0 SKU</div>
+              <div class="card-sub" id="planogram-kpi-dead-sub">Modal tertahan: Rp 0</div>
+            </div>
+            <div class="card card-clickable" onclick="setPlanogramActionTab('SLOW_C')" title="Klik untuk melihat daftar slow mover Kelas C">
+              <div class="card-title card-title-split">
+                <span>Lambat (Kelas C)</span>
+                <span class="badge badge-warning">Pantau</span>
+              </div>
+              <div class="card-value font-warning" id="planogram-kpi-slow">0 SKU</div>
+              <div class="card-sub" id="planogram-kpi-slow-sub">Selalu Kelas C di semua bulan</div>
+            </div>
+            <div class="card card-clickable" onclick="setPlanogramActionTab('ADD_TO_RACK')" title="Klik untuk melihat bintang Non-MODIS">
+              <div class="card-title card-title-split">
+                <span>Bintang Non-MODIS</span>
+                <span class="badge badge-up">Masukkan</span>
+              </div>
+              <div class="card-value text-blue" id="planogram-kpi-star">0 SKU</div>
+              <div class="card-sub" id="planogram-kpi-star-sub">Kelas A / 2xB ritel belum di rak</div>
+            </div>
+          </div>
+
+          <!-- COLLAPSIBLE RACK SCORECARD -->
+          <div class="table-container" id="planogram-scorecard-card">
+            <div class="table-toolbar planogram-scorecard-header" onclick="togglePlanogramScorecard()">
+              <div class="flex-row">
+                <span class="section-heading">📊 Rapor Kesehatan per Rak MODIS</span>
+                <span style="font-size: 11px; color: #64748B;">(Klik baris rak untuk memfilter tabel aksi di bawah)</span>
+                <span class="badge badge-up" id="planogram-active-rack-badge" style="display: none;"></span>
+              </div>
+              <span id="planogram-scorecard-toggle" style="font-size: 11px; font-weight: 600; color: #475569;">Sembunyikan ▲</span>
+            </div>
+            <div id="planogram-scorecard-wrap" class="planogram-scorecard-wrap">
+              <table id="planogram-scorecard-table">
+                <thead>
+                  <tr>
+                    <th>Rak MODIS</th>
+                    <th class="num" style="width: 75px;">Total SKU</th>
+                    <th class="num" style="width: 105px;">Mati (0 Jual)</th>
+                    <th class="num" style="width: 90px;">Efisiensi</th>
+                    <th class="num" style="width: 115px;">Omset / SKU</th>
+                    <th class="num" style="width: 120px;">Modal Mati</th>
+                    <th class="center" style="width: 95px;">Grade</th>
+                  </tr>
+                </thead>
+                <tbody id="planogram-scorecard-body">
+                  <tr><td colspan="7" class="center" style="padding: 20px; color: #94A3B8;">Memuat rapor rak MODIS...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- COMPACT 3-ACTION PILL TOOLBAR + 7-COLUMN TABLE -->
+          <div class="table-container">
+            <div class="table-toolbar" style="flex-wrap: wrap; gap: 10px;">
+              <div class="btn-pill-group" id="planogram-action-pills">
+                <button class="btn-pill active" data-tab="REMOVE_OR_CLEAR" onclick="setPlanogramActionTab('REMOVE_OR_CLEAR', this)">🔴 Keluarkan / Obral <span id="planogram-cnt-dead" style="font-size: 10px; opacity: 0.85;"></span></button>
+                <button class="btn-pill" data-tab="SLOW_C" onclick="setPlanogramActionTab('SLOW_C', this)">🟡 Lambat (Kelas C) <span id="planogram-cnt-slow" style="font-size: 10px; opacity: 0.85;"></span></button>
+                <button class="btn-pill" data-tab="ADD_TO_RACK" onclick="setPlanogramActionTab('ADD_TO_RACK', this)">⭐ Masukkan ke Rak <span id="planogram-cnt-star" style="font-size: 10px; opacity: 0.85;"></span></button>
+                <button class="btn-pill" data-tab="ALL" onclick="setPlanogramActionTab('ALL', this)">📦 Semua SKU <span id="planogram-cnt-all" style="font-size: 10px; opacity: 0.85;"></span></button>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; justify-content: flex-end; min-width: 260px;">
+                <input type="text" id="planogram-search-input" class="search-input" style="min-width: 220px; flex: 1; max-width: 300px;" placeholder="Cari nama barang, PLU, atau rak..." oninput="onPlanogramSearchInput()">
+                <select id="planogram-modis-select" class="select-input" style="min-width: 210px;" onchange="onPlanogramRackSelectChange()">
+                  <option value="ALL">📍 Semua Rak MODIS</option>
+                </select>
+              </div>
+            </div>
+
+            <table id="planogram-table">
+              <thead>
+                <tr>
+                  <th style="width: 180px;">Lokasi Rak (Shelf-Urut)</th>
+                  <th style="width: 96px;">PLU</th>
+                  <th>Nama Barang</th>
+                  <th class="center" style="width: 82px;">Pareto</th>
+                  <th class="num" style="width: 145px;">Omset &amp; Stok LPP</th>
+                  <th class="center" style="width: 125px;">Status</th>
+                  <th style="width: 215px;">Saran Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="planogram-table-body">
+                <tr><td colspan="7" class="center" style="padding: 36px; color: #94A3B8;">Memuat data Audit Rak &amp; Planogram MODIS...</td></tr>
+              </tbody>
+            </table>
+
+            <div class="table-footer" style="flex-wrap: wrap; gap: 10px;">
+              <span id="planogram-footer-info">Menampilkan 0 barang</span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <button class="btn btn-secondary btn-sm" id="planogram-btn-prev" onclick="changePlanogramPage(-1)" disabled>&larr; Sebelumnya</button>
+                <span id="planogram-page-info" style="font-size: 11px; color: #475569; font-weight: 600; min-width: 96px; text-align: center;">Halaman 1 / 1</span>
+                <button class="btn btn-secondary btn-sm" id="planogram-btn-next" onclick="changePlanogramPage(1)" disabled>Berikutnya &rarr;</button>
+              </div>
+              <span id="planogram-footer-capital" style="font-weight: 700; color: #DC2626;">Modal Tertahan: Rp 0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 4: TREN 12 BULAN (STREAMLINED SEARCH + YEAR PICKER) -->
+      <div id="view-trend" class="view-container">
+        <div class="card" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+            <!-- Autocomplete Search Input -->
+            <div style="position: relative; flex: 1; min-width: 300px;">
+              <div style="position: relative; display: flex; align-items: center;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2" style="position: absolute; left: 12px; pointer-events: none;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="trend-smart-search" class="search-input" style="width: 100%; padding-left: 36px; padding-right: 32px; height: 38px; font-size: 13px; font-weight: 500;" placeholder="Cari nama produk atau kode PLU (cth: Aqua, 74, Kopi)..." oninput="onTrendSmartSearchInput(this.value)" onfocus="onTrendSmartSearchFocus()" onkeydown="onTrendSearchKeyDown(event)" autocomplete="off">
+                <button id="trend-search-clear" onclick="clearTrendSearch()" style="position: absolute; right: 10px; background: none; border: none; cursor: pointer; color: #94A3B8; font-size: 14px; display: none; line-height: 1;">✕</button>
+              </div>
+              <div id="trend-autocomplete-dropdown" class="trend-autocomplete-dropdown" style="display: none;">
+              </div>
+            </div>
+
+            <!-- Year Picker -->
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; color: #64748B; font-weight: 600;">Tahun:</span>
+                <select id="trend-year-select" class="select-input" style="min-width: 86px; font-weight: 600;" onchange="onTrendYearChange()">
+                  <option value="2026">2026</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="trend-card">
+          <div class="chart-box">
+            <div class="chart-header">
+              <div>
+                <div style="font-size: 14px; font-weight: 700; color: #0F172A;" id="trend-item-name">-</div>
+                <div style="font-size: 11px; color: #64748B;" id="trend-item-sub">PLU: - • Kalender Penjualan 2026</div>
+                <div id="trend-enrichment-badges" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px;">
+                  <span class="badge badge-stable" id="trend-modis-badge">📍 Rak MODIS: -</span>
+                  <span class="badge badge-c" id="trend-lpp-badge">📊 Stok LPP: -</span>
+                </div>
+              </div>
+              <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                <!-- Unique Metric Toggle IDs for Trend -->
+                <div class="metric-toggle-group">
+                  <button class="metric-toggle-btn active" id="btn-trend-metric-sales" onclick="setTrendMetric('SALES', this)">💰 Omset (Rp)</button>
+                  <button class="metric-toggle-btn" id="btn-trend-metric-qty" onclick="setTrendMetric('QTY', this)">📦 Kuantitas (Pcs)</button>
+                </div>
+                <div style="display: flex; gap: 10px; font-size: 11px;">
+                  <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #DC2626;"></span>Kelas A</span>
+                  <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #F59E0B;"></span>Kelas B</span>
+                  <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; border-radius: 50%; background: #64748B;"></span>Kelas C</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="chart-svg-container" id="svg-container">
+              <svg id="trend-svg" viewBox="0 0 700 240" style="width: 100%; height: 240px; overflow: visible;">
+              </svg>
+              <div id="trend-tooltip" class="chart-tooltip"></div>
+            </div>
+
+            <div class="chart-footer">
+              <span id="trend-metric-footer-label">Garis biru: Nilai Omset Penjualan (Rp)</span>
+              <span>Garis putus-putus hijau: Rata-rata Penjualan • Titik: Kelas Pareto</span>
+            </div>
+          </div>
+
+          <div class="side-info-box">
+            <div>
+              <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #94A3B8; margin-bottom: 6px;">Ringkasan Metrik</div>
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div style="display: flex; justify-content: space-between;">
+                  <span style="color: #64748B;">Akumulasi Omset:</span>
+                  <span style="font-weight: 700; color: #0F172A;" id="metric-year-sales">Rp 0</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                  <span style="color: #64748B;">Total Terjual:</span>
+                  <span style="font-weight: 700; color: #0F172A;" id="metric-year-qty">0 Unit</span>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                  <span style="color: #64748B;">Bulan Aktif Penjualan:</span>
+                  <span style="font-weight: 700; color: #0F172A;" id="metric-active-months">0 / 12 Bulan</span>
+                </div>
+              </div>
+            </div>
+
+            <div style="border-top: 1px solid #F1F5F9; padding-top: 14px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: #94A3B8;">Rekomendasi Strategis</span>
+                <span id="rec-badge" class="badge badge-stable">EVALUASI</span>
+              </div>
+              <div style="font-weight: 700; font-size: 13px; color: #0F172A; margin-bottom: 4px;" id="rec-headline">Menganalisis Tren...</div>
+              <div style="font-size: 12px; color: #475569; line-height: 1.5;" id="rec-body">-</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+  </div>
+
+  <!-- MOBILE BOTTOM NAVIGATION (4 CORE TABS) -->
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav">
+    <button class="mobile-nav-btn active" data-nav="dashboard" onclick="switchNav('dashboard', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      <span>Dashboard</span>
+    </button>
+    <button class="mobile-nav-btn" data-nav="pareto" onclick="switchNav('pareto', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span>Pareto</span>
+    </button>
+    <button class="mobile-nav-btn" data-nav="pb" onclick="switchNav('pb', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Order &amp; Stok</span>
+    </button>
+    <button class="mobile-nav-btn" data-nav="trend" onclick="switchNav('trend', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+      <span>Tren</span>
+    </button>
+  </nav>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast">
+    <span id="toast-text">Pemberitahuan</span>
+  </div>
+
+  <!-- MODAL KELOLA PERIODE LAPORAN & MASTER MODIS (#periods-modal) -->
+  <div id="periods-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 820px;">
+      <div class="modal-header">
+        <div>
+          <div class="section-heading-lg">Kelola Data Master MODIS &amp; Periode Laporan Bulanan</div>
+          <div class="section-subtext">Unggah Master Rak MODIS (.xlsx) atau kelola arsip laporan penjualan bulanan resmi toko</div>
+        </div>
+        <div class="flex-row" style="gap: 10px;">
+          <button class="btn btn-primary btn-sm" onclick="triggerUploadExcel()" title="Pilih 1 atau banyak file Pareto bulanan sekaligus">+ Unggah Pareto (Bisa Banyak File)</button>
+          <button class="modal-close-btn" onclick="closePeriodsModal()">✕</button>
+        </div>
+      </div>
+
+      <!-- MASTER MODIS STATUS & UPLOAD PANEL -->
+      <div id="modis-mgmt-panel" style="background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #3B82F6; border-radius: 8px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+        <div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-weight: 700; font-size: 12px; color: #0F172A;">📍 Master Planogram Rak MODIS</span>
+            <span class="badge badge-stable" id="modis-status-badge">Memuat status...</span>
+          </div>
+          <div style="font-size: 11px; color: #64748B; margin-top: 2px;" id="modis-status-summary">
+            Menghubungkan nomor PLU dengan kode rak, nomor shelfing, dan urutan display fisik toko.
+          </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="btn-upload-modis" onclick="triggerUploadModis()" style="border-color: #3B82F6; color: #2563EB; font-weight: 600;">
+          📍 Unggah Master MODIS (.xlsx)
+        </button>
+      </div>
+
+      <div class="table-container" style="max-height: 55vh; overflow-y: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 50px;">ID</th>
+              <th>Periode Laporan</th>
+              <th>Nama Toko</th>
+              <th class="num">Jumlah SKU</th>
+              <th class="num">Total Omset (Rp)</th>
+              <th>Tanggal Impor</th>
+              <th class="center" style="width: 110px;">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="period-mgmt-body">
+            <tr><td colspan="7" class="center" style="padding: 30px; color: #94A3B8;">Memuat daftar periode...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
+        <button class="btn btn-secondary btn-sm" onclick="closePeriodsModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL FILE LOCK WARNING -->
+  <div id="file-lock-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 440px; padding: 24px;">
+      <div class="flex-row-md">
+        <div class="modal-icon-box modal-icon-danger">!</div>
+        <div>
+          <div class="section-heading-lg">File Sedang Dibuka di Excel</div>
+          <div class="section-subtext">Sistem mendeteksi file sedang dikunci oleh program lain</div>
+        </div>
+      </div>
+      <p id="file-lock-message" style="font-size: 12px; color: #334155; line-height: 1.5; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px;">
+        Silakan simpan dan tutup file tersebut di Microsoft Excel terlebih dahulu sebelum melanjutkan.
+      </p>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="closeFileLockModal()">Mengerti &amp; Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL RIWAYAT STOK BARANG TTN -->
+  <div id="ttn-history-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 620px; max-height: 85vh;">
+      <div class="modal-header modal-header-bordered">
+        <div class="flex-row" style="gap: 10px;">
+          <div class="modal-icon-box modal-icon-emerald">🌾</div>
+          <div>
+            <div class="section-heading-lg" id="ttn-modal-title">Riwayat Stok Barang TTN</div>
+            <div class="section-subtext" id="ttn-modal-sub">PLU: - • Perkembangan stok antar snapshot tanggal</div>
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="closeTtnHistoryModal()" title="Tutup Modal">✕</button>
+      </div>
+
+      <div id="ttn-modal-summary" class="ttn-modal-summary">
+        <div><span style="color: #64748B;">Total Terpantau:</span> <span id="ttn-modal-stat-snapshots" style="font-weight: 700; color: #0F172A;">0 Snapshot</span></div>
+        <div><span style="color: #64748B;">Stok Terkini:</span> <span id="ttn-modal-stat-stock" style="font-weight: 700; color: #0F172A;">0 Unit</span></div>
+        <div><span style="color: #64748B;">Status Saat Ini:</span> <span id="ttn-modal-stat-status" class="badge badge-up badge-instock">Tersedia</span></div>
+      </div>
+
+      <div class="table-container" style="overflow-y: auto; max-height: 45vh; border: 1px solid #E2E8F0; border-radius: 8px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+          <thead style="background: #F8FAFC; position: sticky; top: 0; z-index: 10;">
+            <tr>
+              <th style="padding: 8px 12px; text-align: left; width: 120px; border-bottom: 1px solid #E2E8F0;">Tanggal</th>
+              <th style="padding: 8px 12px; text-align: right; width: 90px; border-bottom: 1px solid #E2E8F0;">Sisa Stok</th>
+              <th style="padding: 8px 12px; text-align: right; width: 80px; border-bottom: 1px solid #E2E8F0;">Terjual</th>
+              <th style="padding: 8px 12px; text-align: center; width: 110px; border-bottom: 1px solid #E2E8F0;">Status</th>
+              <th style="padding: 8px 12px; text-align: left; border-bottom: 1px solid #E2E8F0;">Perubahan Stok</th>
+            </tr>
+          </thead>
+          <tbody id="ttn-modal-history-body">
+            <tr><td colspan="5" class="center" style="padding: 24px; color: #94A3B8;">Memuat riwayat stok...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; border-top: 1px solid #F1F5F9; padding-top: 10px;">
+        <button class="btn btn-secondary btn-sm" onclick="closeTtnHistoryModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL IN-APP 1-KLIK UPDATE & ROLLBACK (v3.4+) -->
+  <div id="update-app-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 560px; overflow-y: auto;">
+      <div class="modal-header modal-header-bordered">
+        <div class="flex-row" style="gap: 10px;">
+          <div class="modal-icon-box modal-icon-blue">🔄</div>
+          <div>
+            <div class="section-heading-lg">Update Aplikasi (1-Klik Offline)</div>
+            <div class="section-subtext">Tanpa uninstall &bull; Tanpa setup ulang &bull; Database toko 100% aman</div>
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="closeUpdateAppModal()" title="Tutup Modal">✕</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 12px 14px; font-size: 12px;">
+        <div>
+          <div style="font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: 600;">Versi Aktif</div>
+          <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
+            <span id="upd-current-version" style="font-weight: 700; font-size: 14px; color: #0F172A;">v3.4.0</span>
+            <span id="upd-mode-badge" class="badge badge-stable" style="font-size: 10px;">Bawaan</span>
+          </div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: 600;">Installer Dasar (.exe)</div>
+          <div id="upd-base-version" style="font-weight: 600; color: #334155; margin-top: 3px;">v3.4.0 (Runtime 3.4)</div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: 600;">Patch Terakhir</div>
+          <div id="upd-applied-at" style="color: #334155; margin-top: 2px; font-size: 11px;">Belum ada patch terpasang</div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: 600;">Keamanan Database</div>
+          <div style="color: #059669; font-weight: 600; margin-top: 2px; font-size: 11px;">✅ pareto_store.db terlindungi</div>
+        </div>
+      </div>
+
+      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; font-size: 11px; color: #475569; line-height: 1.5;">
+        <div style="font-weight: 700; color: #0F172A; margin-bottom: 3px;">Cara Update Cepat (~150 KB):</div>
+        <div>1. Klik tombol <strong>Pilih File Update (.zip)</strong> di bawah lalu pilih file <code>Pareto_Update_v*.zip</code>.</div>
+        <div>2. Sistem otomatis memverifikasi keaslian SHA-256, sintaks kode, &amp; mode offline tanpa menyentuh database toko.</div>
+        <div>3. Klik <strong>Restart Aplikasi Sekarang</strong> — versi baru langsung aktif dalam hitungan detik.</div>
+        <div id="upd-release-notes" style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #CBD5E1; color: #334155; font-size: 11px;"></div>
+      </div>
+
+      <div id="upd-result-banner" style="display: none; border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.45;">
+        <div id="upd-result-text" style="font-weight: 600;"></div>
+        <div id="upd-restart-row" style="display: none; margin-top: 8px;">
+          <button id="btn-upd-restart" class="btn btn-primary btn-sm" onclick="triggerRestartApp()">🚀 Restart Aplikasi Sekarang</button>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #F1F5F9; padding-top: 12px; flex-wrap: wrap;">
+        <button id="btn-upd-rollback" class="btn btn-secondary btn-sm" style="display: none; color: #B45309; border-color: #FCD34D; background: #FFFBEB;" onclick="triggerRollbackPatch()">↩️ Rollback Versi Sebelumnya</button>
+        <div style="display: flex; gap: 8px; margin-left: auto;">
+          <button class="btn btn-secondary btn-sm" onclick="closeUpdateAppModal()">Tutup</button>
+          <button id="btn-upd-install" class="btn btn-primary btn-sm" onclick="triggerInstallPatchFile()">📂 Pilih File Update (.zip)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODULAR JAVASCRIPT ARCHITECTURE -->
+  <script src="js/utils.js"></script>
+  <script src="js/dashboard.js"></script>
+  <script src="js/pareto.js"></script>
+  <script src="js/ttn.js"></script>
+  <script src="js/trend.js"></script>
+  <script src="js/planogram.js"></script>
+  <script src="js/pb.js"></script>
+  <script src="js/periods.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

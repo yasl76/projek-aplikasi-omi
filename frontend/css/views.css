@@ -1,0 +1,374 @@
+/* ==========================================================================
+   SISTEM ANALISA PARETO & TREN TOKO - VIEWS STYLESHEET
+   Dashboard, Pareto Dividers & Badges, PB Toolbar, TTN, Planogram & Trend
+   ========================================================================== */
+
+/* 1. DASHBOARD & PARETO PROPORTION BAR */
+.dash-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.dash-monthly-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.pareto-bar-wrapper { margin: 12px 0 6px 0; }
+.pareto-bar { height: 10px; border-radius: 5px; overflow: hidden; display: flex; width: 100%; background: #E2E8F0; }
+.bar-seg-a { background: #DC2626; }
+.bar-seg-b { background: #F59E0B; }
+.bar-seg-c { background: #94A3B8; }
+.pareto-legend { display: flex; gap: 18px; margin-top: 8px; font-size: 11px; color: #475569; }
+.legend-item { display: flex; align-items: center; gap: 6px; }
+.legend-color { width: 8px; height: 8px; border-radius: 2px; }
+
+/* 2. PARETO MODE BAR & TOP 50 / FLOP 50 SECTION DIVIDER BANNERS */
+.table-mode-bar {
+  padding: 10px 16px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.table-divider-row td {
+  padding: 10px 16px !important;
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+}
+
+.divider-top-50 td {
+  background: linear-gradient(90deg, #FEF3C7 0%, #FFFDF5 100%) !important;
+  border-top: 2px solid #F59E0B !important;
+  border-bottom: 1px solid #FDE68A !important;
+}
+
+.divider-flop-50 td {
+  background: linear-gradient(90deg, #FEE2E2 0%, #FFF5F5 100%) !important;
+  border-top: 2px solid #EF4444 !important;
+  border-bottom: 1px solid #FECACA !important;
+}
+
+.divider-banner-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.divider-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.divider-banner-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.divider-title-top {
+  font-size: 12px;
+  font-weight: 700;
+  color: #92400E;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.divider-title-flop {
+  font-size: 12px;
+  font-weight: 700;
+  color: #991B1B;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.divider-subtitle {
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: 6px;
+}
+
+.divider-subtitle-top {
+  color: #B45309;
+}
+
+.divider-subtitle-flop {
+  color: #DC2626;
+}
+
+.divider-pill-top {
+  background: #FDE68A;
+  color: #78350F;
+  border: 1px solid #F59E0B;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  letter-spacing: 0.3px;
+}
+
+.divider-pill-flop {
+  background: #FECACA;
+  color: #7F1D1D;
+  border: 1px solid #EF4444;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  letter-spacing: 0.3px;
+}
+
+/* Rank Badges in Column 1 (#) */
+.badge-top-rank {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  font-family: monospace;
+}
+
+.badge-flop-rank {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FECACA;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+  font-family: monospace;
+}
+
+/* 3. ORDER PB TOOLBAR & CHECKLIST STRIP */
+.pb-toolbar-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.pb-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pb-toolbar-subrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid #F1F5F9;
+}
+
+.pb-checklist-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed #E2E8F0;
+}
+
+.pb-checklist-hint {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.pb-search-hint-banner {
+  display: none;
+  padding: 10px 18px;
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
+  font-size: 12px;
+  color: #92400E;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pb-source-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #ECFDF5;
+  color: #059669;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+/* 4. TTN STOCK TRACKING & STATUS BADGES */
+.badge-instock,
+.badge-ttn-available {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+  font-weight: 700;
+}
+
+.badge-oos,
+.badge-ttn-oos {
+  background: #FEF2F2;
+  color: #DC2626;
+  border: 1px solid #FECACA;
+  font-weight: 700;
+}
+
+.ttn-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.ttn-history-table th {
+  background: #F8FAFC;
+  padding: 8px 12px;
+  border-bottom: 1px solid #E2E8F0;
+  font-size: 11px;
+}
+
+.ttn-history-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.ttn-modal-summary {
+  display: flex;
+  gap: 12px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 11px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+/* 5. PLANOGRAM AUDIT MODIS */
+.planogram-scorecard-header {
+  cursor: pointer;
+  background: #F8FAFC;
+}
+
+.planogram-scorecard-wrap {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* 6. CHARTS & TREND 12 BULAN */
+.trend-card {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 20px;
+}
+
+.chart-box {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.chart-svg-container {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.chart-footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #94A3B8;
+  border-top: 1px solid #F1F5F9;
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.side-info-box {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chart-tooltip {
+  position: absolute;
+  display: none;
+  background: #0F172A;
+  color: #FFFFFF;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 11px;
+  line-height: 1.4;
+  box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3);
+  pointer-events: none;
+  z-index: 100;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  transition: opacity 0.1s ease;
+}
+
+.chart-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border-width: 5px;
+  border-style: solid;
+  border-color: #0F172A transparent transparent transparent;
+}
+
+.trend-autocomplete-dropdown {
+  display: none;
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1);
+  z-index: 100;
+}

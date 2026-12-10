@@ -1,0 +1,12 @@
+{
+  "name": "pareto-studio-v3",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Pareto Studio v3 - Offline-First Retail Inventory & Order Analytics",
+  "scripts": {
+    "build:css": "tailwindcss -i ./frontend/css/input.css -o ./frontend/css/tailwind.min.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
