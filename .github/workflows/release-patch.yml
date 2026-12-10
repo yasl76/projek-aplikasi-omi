@@ -73,11 +73,13 @@ jobs:
           rel_md = (
               f"{notes_body}\n\n"
               "---\n"
-              f"- **Versi Patch:** `v{APP_VERSION}`\n"
+              f"- **Versi Rilis:** `v{APP_VERSION}`\n"
               f"- **Kompatibel Installer Dasar:** Minimal `v{BASE_RUNTIME_VERSION}`\n"
-              f"- **Ukuran File:** `{res['size_kb']} KB` ({res['file_count']} file terverifikasi)\n"
-              f"- **SHA-256 ZIP:** `{sha256}`\n"
-              "- **Cara Update di Toko:** Buka **Pareto Studio** -> klik **Update Aplikasi** -> klik **Cek Update dari GitHub** -> **Unduh & Pasang** (atau unduh file `.zip` di bawah untuk pasang manual secara offline).\n"
+              f"- **Ukuran Patch Ringan:** `{res['size_kb']} KB` ({res['file_count']} file terverifikasi)\n"
+              f"- **SHA-256 Patch ZIP:** `{sha256}`\n"
+              "- **Pilih File Unduhan di Bawah:**\n"
+              f"  1. **`Sistem_Pareto_Toko_Installer_v{APP_VERSION}.zip`** (~58 MB) — **Full Installer Windows** untuk pasang baru atau toko yang masih versi lama (otomatis backup database lama di `C:\\SistemParetoToko\\data\\pareto_store.db`). Ekstrak lalu klik 2x `Setup_Sistem_Pareto.bat`.\n"
+              f"  2. **`Pareto_Update_v{APP_VERSION}.zip`** (`{res['size_kb']} KB`) — **Patch Update Ringan** (bisa langsung diambil otomatis dari dalam aplikasi lewat **Update Aplikasi -> Cek Update dari GitHub -> Unduh & Pasang**).\n"
           )
 
           with open("release_notes_generated.md", "w", encoding="utf-8") as nf:
@@ -101,4 +103,58 @@ jobs:
           name: Pareto Studio v${{ steps.build_patch.outputs.version }}
           body_path: release_notes_generated.md
           files: ${{ steps.build_patch.outputs.zip_path }}
+          make_latest: true
+
+  build-and-attach-windows-installer:
+    name: Bangun & Lampirkan Full Installer Windows (.exe ZIP)
+    needs: build-and-release-patch
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Siapkan Python 3.12 (Windows)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Pasang dependensi & PyInstaller
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller certifi
+
+      - name: Bangun Full Installer Windows vX.Y.Z (--no-db)
+        id: build_installer
+        shell: pwsh
+        run: |
+          $ver = (python -c "from src.version import APP_VERSION; print(APP_VERSION)").Trim()
+          $tag = if ("${{ inputs.tag_name }}".Trim()) { "${{ inputs.tag_name }}".Trim() } elseif ("$env:GITHUB_REF_TYPE" -eq "tag") { "$env:GITHUB_REF_NAME" } else { "v$ver" }
+          $outZip = "dist/Sistem_Pareto_Toko_Installer_v$ver.zip"
+
+          python build_exe.py --no-db
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          python package_installer.py --no-db --output $outZip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Verifikasi hasil build .exe (noconsole GUI exit 0, certifi, GitHub UI, dan 0 file .db)
+          if (-not (Test-Path ".\dist\SistemParetoToko\SistemParetoToko.exe")) { throw "SistemParetoToko.exe tidak ditemukan" }
+          if (-not (Test-Path ".\dist\SistemParetoToko\_internal\certifi\cacert.pem")) { throw "certifi/cacert.pem hilang di bundle .exe" }
+          if (-not (Select-String -Path ".\dist\SistemParetoToko\frontend\index.html" -Pattern "btn-upd-check-github" -Quiet)) { throw "Tombol GitHub UI hilang di index.html" }
+
+          $env:PARETO_DB_PATH = "$env:TEMP\smoke_installer_v$ver.db"
+          $env:PARETO_OVERRIDE_DIR = "$env:TEMP\smoke_override_v$ver"
+          $p = Start-Process -FilePath ".\dist\SistemParetoToko\SistemParetoToko.exe" -ArgumentList "--print-version-json" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "Smoke test SistemParetoToko.exe gagal dengan ExitCode $($p.ExitCode)" }
+
+          "tag_name=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "installer_zip=$outZip" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Lampirkan Full Installer Windows ke GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.build_installer.outputs.tag_name }}
+          files: ${{ steps.build_installer.outputs.installer_zip }}
           make_latest: true

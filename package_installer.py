@@ -4,12 +4,15 @@ Menghasilkan folder dist/Installer_Package/ dan arsip terverifikasi
 dist/Sistem_Pareto_Toko_Installer.zip untuk dipasang di komputer toko.
 """
 
+import argparse
 import os
 import shutil
 import sqlite3
 import sys
 import time
 import zipfile
+
+from src.version import APP_VERSION, GITHUB_REPO
 
 
 def verify_sqlite_integrity(db_path: str) -> None:
@@ -62,7 +65,7 @@ def _write_windows_batch(path: str, content: str) -> None:
         f.write(normalized)
 
 
-def create_installer_package():
+def create_installer_package(include_db: bool = True, output_zip: str = ""):
     workspace = os.path.dirname(os.path.abspath(__file__))
     dist_app_dir = os.path.join(workspace, "dist", "SistemParetoToko")
     package_dir = os.path.join(workspace, "dist", "Installer_Package")
@@ -88,10 +91,10 @@ def create_installer_package():
 
     # 1. Salin folder aplikasi SistemParetoToko ke dalam paket installer
     target_app_dir = os.path.join(package_dir, "SistemParetoToko")
-    print("[1/4] Menyalin file aplikasi Pareto Studio v3.5 ke paket installer...")
+    print(f"[1/4] Menyalin file aplikasi Pareto Studio v{APP_VERSION} ke paket installer...")
     shutil.copytree(dist_app_dir, target_app_dir)
 
-    # Pastikan database bersih & terverifikasi (menggunakan SQLite Online Backup API)
+    # Pastikan database bersih & terverifikasi (atau kosong pada mode --no-db untuk GitHub publik)
     data_dir = os.path.join(target_app_dir, "data")
     os.makedirs(data_dir, exist_ok=True)
     src_db = os.path.join(workspace, "data", "pareto_store.db")
@@ -99,26 +102,35 @@ def create_installer_package():
     internal_db = os.path.join(target_app_dir, "_internal", "data", "pareto_store.db")
     target_db = os.path.join(data_dir, "pareto_store.db")
 
-    chosen_source_db = None
-    for cand in (src_db, dist_db, internal_db):
-        if os.path.isfile(cand) and os.path.getsize(cand) > 0:
-            chosen_source_db = cand
-            break
-
-    if chosen_source_db:
-        print("[2/4] Menyalin snapshot bersih database SQLite & cek integritas...")
-        safe_backup_sqlite(chosen_source_db, target_db)
-        internal_dir = os.path.join(target_app_dir, "_internal")
-        if os.path.isdir(internal_dir):
-            safe_backup_sqlite(target_db, os.path.join(internal_dir, "data", "pareto_store.db"))
-        print(f"      OK — Database siap pakai ({os.path.getsize(target_db):,} bytes, integrity_check=ok).")
-    else:
-        print("[2/4] Database awal tidak ditemukan; menyiapkan folder data kosong...")
+    if not include_db:
+        print("[2/4] Mode --no-db aktif: menyiapkan folder data kosong (0 file .db pribadi toko)...")
+        for root_d, _, fnames in os.walk(target_app_dir):
+            for fn in fnames:
+                if fn.lower().endswith((".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3")):
+                    os.remove(os.path.join(root_d, fn))
         with open(os.path.join(data_dir, ".gitkeep"), "w", encoding="ascii") as f:
             pass
+    else:
+        chosen_source_db = None
+        for cand in (src_db, dist_db, internal_db):
+            if os.path.isfile(cand) and os.path.getsize(cand) > 0:
+                chosen_source_db = cand
+                break
+
+        if chosen_source_db:
+            print("[2/4] Menyalin snapshot bersih database SQLite & cek integritas...")
+            safe_backup_sqlite(chosen_source_db, target_db)
+            internal_dir = os.path.join(target_app_dir, "_internal")
+            if os.path.isdir(internal_dir):
+                safe_backup_sqlite(target_db, os.path.join(internal_dir, "data", "pareto_store.db"))
+            print(f"      OK — Database siap pakai ({os.path.getsize(target_db):,} bytes, integrity_check=ok).")
+        else:
+            print("[2/4] Database awal tidak ditemukan; menyiapkan folder data kosong...")
+            with open(os.path.join(data_dir, ".gitkeep"), "w", encoding="ascii") as f:
+                pass
 
     # 2. Buat script Setup satu-klik Windows: Setup_Sistem_Pareto.bat (pure ASCII, hardened)
-    print("[3/4] Membuat Setup_Sistem_Pareto.bat, Uninstall_Sistem_Pareto.bat & Panduan v3.5...")
+    print(f"[3/4] Membuat Setup_Sistem_Pareto.bat, Uninstall_Sistem_Pareto.bat & Panduan v{APP_VERSION}...")
     setup_bat_content = r'''@echo off
 setlocal EnableExtensions
 title Setup Installer - Pareto Studio v3.5 (Sistem Analisa Pareto Toko)
@@ -360,7 +372,10 @@ pause >nul
 start "" "C:\SistemParetoToko\SistemParetoToko.exe"
 exit /b 0
 '''
-    _write_windows_batch(os.path.join(package_dir, "Setup_Sistem_Pareto.bat"), setup_bat_content)
+    _write_windows_batch(
+        os.path.join(package_dir, "Setup_Sistem_Pareto.bat"),
+        setup_bat_content.replace("v3.5", f"v{APP_VERSION}"),
+    )
 
     # 3. Buat script Uninstaller jika sewaktu-waktu ingin dihapus bersih
     uninstall_bat_content = r'''@echo off
@@ -411,7 +426,10 @@ echo ======================================================================
 pause
 exit /b 0
 '''
-    _write_windows_batch(os.path.join(package_dir, "Uninstall_Sistem_Pareto.bat"), uninstall_bat_content)
+    _write_windows_batch(
+        os.path.join(package_dir, "Uninstall_Sistem_Pareto.bat"),
+        uninstall_bat_content.replace("v3.5", f"v{APP_VERSION}"),
+    )
 
     # 4. Buat File PANDUAN_PEMASANGAN.txt (v3.5 lengkap)
     readme_content = """PANDUAN PEMASANGAN PARETO STUDIO v3.5 (SISTEM ANALISA PARETO TOKO)
@@ -432,13 +450,15 @@ CARA PASANG PERTAMA KALI DI KOMPUTER TOKO (CUKUP 1x SEUMUR HIDUP):
 5. Selesai! Icon "Sistem Pareto Toko" akan langsung siap di Desktop dan aplikasi terbuka otomatis.
 
 CARA UPDATE CEPAT SELANJUTNYA (TANPA UNINSTALL & TANPA SETUP ULANG!):
-Mulai versi v3.4, untuk pembaruan fitur atau perbaikan bug berikutnya Anda TIDAK PERLU
-uninstall atau mengunduh ulang installer 100 MB:
-1. Kirim file patch kecil "Pareto_Update_v3.4.x.zip" (~150-200 KB) lewat WhatsApp / Flashdisk.
-2. Buka aplikasi Sistem Pareto Toko -> klik tombol "Update" di pojok kiri bawah sidebar.
-3. Klik "Pilih File Update (.zip)" -> pilih file "Pareto_Update_v3.4.x.zip" -> klik Restart.
-4. Selesai dalam 3 detik! Seluruh database toko (Pareto, MODIS, LPP, TTN) 100% AMAN tak tersentuh.
-5. Tersedia tombol "Rollback Versi Sebelumnya" (1-klik) & Auto-Rollback otomatis jika patch gagal dimuat.
+Mulai versi v3.5.4, untuk pembaruan fitur atau perbaikan bug berikutnya Anda TIDAK PERLU
+uninstall atau mengunduh ulang installer penuh:
+- Cara Online (1-Klik via GitHub): Buka aplikasi -> klik tombol "Update" di pojok kiri bawah
+  sidebar -> klik "Cek Update dari GitHub" -> "Unduh & Pasang" -> klik Restart.
+  (Sumber resmi: GitHub Releases """ + GITHUB_REPO + """)
+- Cara Offline Manual: Kirim file patch kecil "Pareto_Update_v*.zip" (~250 KB) -> klik "Update" ->
+  "Pilih File Update (.zip)" -> pilih file patch -> klik Restart.
+- Selesai dalam hitungan detik! Seluruh database toko (Pareto, MODIS, LPP, TTN, checklist PB)
+  100% AMAN tak tersentuh, serta dilengkapi Rollback 1-klik & Auto-Rollback anti-crash.
 
 KEAMANAN DATABASE SAAT UPDATE VERSI:
 - Instalasi baru (pertama kali): langsung membawa database siap pakai (arsip Pareto Juni-Agustus 2026,
@@ -483,10 +503,15 @@ TROUBLESHOOTING RINGKAS:
 ======================================================================
 """
     with open(os.path.join(package_dir, "PANDUAN_PEMASANGAN.txt"), "w", encoding="utf-8", newline="\r\n") as f:
-        f.write(readme_content)
+        f.write(readme_content.replace("PARETO STUDIO v3.5", f"PARETO STUDIO v{APP_VERSION}"))
 
     # 5. Bungkus menjadi file ZIP terkompresi & verifikasi CRC seluruh entri
-    zip_output_path = os.path.join(workspace, "dist", "Sistem_Pareto_Toko_Installer.zip")
+    zip_output_path = (
+        os.path.abspath(output_zip)
+        if output_zip
+        else os.path.join(workspace, "dist", f"Sistem_Pareto_Toko_Installer_v{APP_VERSION}.zip")
+    )
+    os.makedirs(os.path.dirname(zip_output_path), exist_ok=True)
     zip_tmp_path = zip_output_path + ".tmp"
     if os.path.exists(zip_tmp_path):
         os.remove(zip_tmp_path)
@@ -532,19 +557,36 @@ TROUBLESHOOTING RINGKAS:
         ):
             if must_have not in names:
                 raise RuntimeError(f"File wajib tidak ditemukan di dalam ZIP: {must_have}")
+        if not include_db:
+            leaked_dbs = [n for n in names if n.lower().endswith((".db", ".sqlite", ".sqlite3"))]
+            if leaked_dbs:
+                raise RuntimeError(f"Mode --no-db gagal: file database bocor ke ZIP: {leaked_dbs}")
 
     os.replace(zip_tmp_path, zip_output_path)
 
     zip_size_mb = os.path.getsize(zip_output_path) / (1024 * 1024)
     print("=" * 64)
-    print(" PAKET INSTALLER PARETO STUDIO v3.5 BERHASIL DIBUAT!")
+    print(f" PAKET INSTALLER PARETO STUDIO v{APP_VERSION} BERHASIL DIBUAT!")
     print("=" * 64)
     print(f"File Installer ZIP : {zip_output_path}")
     print(f"Total File di ZIP  : {file_count} file (CRC verified: OK)")
+    print(f"Database Terbundel : {'YA' if include_db else 'TIDAK (--no-db, aman untuk GitHub publik)'}")
     print(f"Ukuran Download/Zip: +/- {zip_size_mb:.1f} MB")
     print(f"Lokasi Paket       : {package_dir}")
     print("=" * 64)
 
 
 if __name__ == "__main__":
-    create_installer_package()
+    parser = argparse.ArgumentParser(description="Bungkus build PyInstaller menjadi ZIP Installer Windows.")
+    parser.add_argument(
+        "--no-db",
+        action="store_true",
+        help="Jangan sertakan database .db pribadi toko ke dalam ZIP installer (aman untuk GitHub publik).",
+    )
+    parser.add_argument(
+        "--output",
+        default="",
+        help="Path kustom file output .zip installer.",
+    )
+    args = parser.parse_args()
+    create_installer_package(include_db=not args.no_db, output_zip=args.output)

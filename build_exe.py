@@ -3,12 +3,15 @@ Build script untuk mengompilasi Pareto Studio v3.5 (arsitektur v3.0 offline-firs
 menjadi aplikasi Windows standalone (.exe) menggunakan PyInstaller.
 """
 
+import argparse
 import os
 import re
 import shutil
 import sqlite3
 import subprocess
 import sys
+
+from src.version import APP_VERSION
 
 
 REQUIRED_FRONTEND_JS = (
@@ -125,9 +128,9 @@ def verify_offline_frontend_assets(frontend_dir: str) -> None:
                 )
 
 
-def build():
+def build(include_db: bool = True):
     print("=" * 64)
-    print(" Memulai Proses Kompilasi Pareto Studio v3.5 (Arsitektur v3.0)")
+    print(f" Memulai Proses Kompilasi Pareto Studio v{APP_VERSION}")
     print(" (100% Offline Desktop WebView2 — Windows Standalone Build)")
     print("=" * 64)
 
@@ -160,7 +163,11 @@ def build():
     has_bundled_db = False
 
     print("[2/4] Menyiapkan snapshot bersih database SQLite...")
-    if os.path.isfile(src_db) and os.path.getsize(src_db) > 0:
+    if not include_db:
+        print("      [INFO] Mode --no-db aktif: tidak membundel data/pareto_store.db (aman untuk publikasi GitHub).")
+        if os.path.exists(staging_db):
+            os.remove(staging_db)
+    elif os.path.isfile(src_db) and os.path.getsize(src_db) > 0:
         try:
             safe_backup_sqlite(src_db, staging_db)
             has_bundled_db = True
@@ -261,6 +268,14 @@ def build():
         internal_db = os.path.join(dist_dir, "_internal", "data", "pareto_store.db")
         if os.path.isdir(os.path.join(dist_dir, "_internal")):
             safe_backup_sqlite(staging_db, internal_db)
+    else:
+        # Pastikan tidak ada sisa file .db pada mode --no-db
+        for stale_db in (
+            os.path.join(dist_data, "pareto_store.db"),
+            os.path.join(dist_dir, "_internal", "data", "pareto_store.db"),
+        ):
+            if os.path.isfile(stale_db):
+                os.remove(stale_db)
 
     target_assets = os.path.join(dist_dir, "assets")
     if os.path.exists(target_assets):
@@ -302,4 +317,11 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description="Kompilasi Pareto Studio menjadi Windows .exe standalone.")
+    parser.add_argument(
+        "--no-db",
+        action="store_true",
+        help="Jangan membundel data/pareto_store.db ke dalam build (wajib untuk rilis publik GitHub).",
+    )
+    args = parser.parse_args()
+    build(include_db=not args.no_db)
