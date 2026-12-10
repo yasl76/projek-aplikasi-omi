@@ -46,14 +46,17 @@ def generate_trend_recommendation(yearly_trend, current_item_data=None):
     active_months = [m for m in yearly_trend if m.get('has_data')]
     
     if not active_months:
+        empty_advice = ['Silakan unggah laporan penjualan bulanan untuk memulai analisis tren.']
         return {
             'direction': 'EMPTY',
+            'trend_type': 'EMPTY',
             'badge_text': '⚪ BELUM ADA DATA',
             'badge_color': '#6B7280',
             'growth_pct': None,
             'stock_coverage_days': None,
             'headline': 'Menunggu Data Penjualan',
-            'action_advice': ['Silakan unggah laporan penjualan bulanan untuk memulai analisis tren.'],
+            'action': empty_advice[0],
+            'action_advice': empty_advice,
             'class_transition': None,
             'prev_class': None,
             'curr_class': None
@@ -128,13 +131,16 @@ def generate_trend_recommendation(yearly_trend, current_item_data=None):
             
         advice.append("Upload laporan bulan lain untuk mengaktifkan grafik garis tren multi-bulan otomatis.")
         
+        action_str = " ".join(advice) if isinstance(advice, list) else str(advice)
         return {
             'direction': direction,
+            'trend_type': direction,
             'badge_text': badge_text,
             'badge_color': badge_color,
             'growth_pct': None,
             'stock_coverage_days': coverage_days,
             'headline': headline,
+            'action': action_str,
             'action_advice': advice,
             'class_transition': None,
             'prev_class': pareto_class,
@@ -297,13 +303,16 @@ def generate_trend_recommendation(yearly_trend, current_item_data=None):
         if curr_cls == 'A':
             advice.append("⭐ Catatan: Produk ini merupakan KELAS A (penyumbang omset vital toko). Berikan pengawasan stok harian.")
 
+    action_str = " ".join(advice) if isinstance(advice, list) else str(advice)
     return {
         'direction': direction,
+        'trend_type': direction,
         'badge_text': badge_text,
         'badge_color': badge_color,
         'growth_pct': growth_pct,
         'stock_coverage_days': coverage_days,
         'headline': headline,
+        'action': action_str,
         'action_advice': advice,
         'class_transition': class_transition,
         'prev_class': prev_cls,
