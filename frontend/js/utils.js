@@ -2,15 +2,59 @@
  * utils.js - Formatters, Toast Notifications, Bridge Initialization & Modals
  */
 
-// Menunggu inisialisasi API jembatan PyWebView
-function waitForBridge(callback) {
-  if (window.pywebview && window.pywebview.api) {
-    callback();
-  } else {
-    window.addEventListener('pywebviewready', () => {
-      callback();
-    });
+// Memeriksa apakah jembatan PyWebView API sudah benar-benar siap terisi method (bukan objek kosong {})
+function isPywebviewBridgeReady() {
+  if (!window.pywebview || !window.pywebview.api) return false;
+  const api = window.pywebview.api;
+  if (typeof api.get_periods === 'function') return true;
+  try {
+    return Object.keys(api).some(k => typeof api[k] === 'function');
+  } catch (e) {
+    return false;
   }
+}
+
+// Menunggu inisialisasi API jembatan PyWebView secara aman (anti race condition saat buka via run.bat)
+function waitForBridge(callback) {
+  let called = false;
+  let pollTimer = null;
+  const invokeOnce = () => {
+    if (called) return;
+    called = true;
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    callback();
+  };
+
+  if (isPywebviewBridgeReady()) {
+    invokeOnce();
+    return;
+  }
+
+  window.addEventListener('pywebviewready', () => {
+    if (isPywebviewBridgeReady()) {
+      invokeOnce();
+    } else {
+      setTimeout(() => {
+        if (isPywebviewBridgeReady() || (window.pywebview && window.pywebview.api)) {
+          invokeOnce();
+        }
+      }, 60);
+    }
+  });
+
+  let attempts = 0;
+  pollTimer = setInterval(() => {
+    attempts += 1;
+    if (isPywebviewBridgeReady()) {
+      invokeOnce();
+    } else if (attempts >= 150) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }, 100);
 }
 
 // Format mata uang Rupiah lengkap (contoh: Rp 1.617.000)

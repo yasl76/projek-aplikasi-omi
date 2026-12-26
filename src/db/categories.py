@@ -339,6 +339,89 @@ def get_ttn_jenis_map() -> Dict[str, str]:
         conn.close()
 
 
+def get_ttn_bkl_override_map() -> Dict[str, int]:
+    """
+    Mengembalikan map override manual BKL khusus TTN dari custom_product_categories:
+    {plu_norm: 1 (dipaksa BKL) | 0 (dipaksa Non-BKL)}. Baris bernilai NULL tidak disertakan (ikut deteksi otomatis).
+    """
+    _call_init_db()
+    conn = _call_get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT plu, plu_norm, is_ttn_bkl FROM custom_product_categories "
+            "WHERE is_ttn_bkl IS NOT NULL"
+        )
+        res: Dict[str, int] = {}
+        for r in cursor.fetchall():
+            p_norm = str(r['plu_norm'] or '').strip() or normalize_plu(r['plu'])
+            if p_norm:
+                res[p_norm] = 1 if int(r['is_ttn_bkl']) != 0 else 0
+        return res
+    except Exception:
+        return {}
+    finally:
+        conn.close()
+
+
+def set_ttn_bkl_override(plu: Any, is_bkl: Any, name: Any = '') -> bool:
+    """
+    Menyimpan override manual status BKL khusus barang TTN secara permanen di custom_product_categories.
+    - is_bkl = True / 1  -> tandai sebagai BKL TTN (disembunyikan saat toggle aktif)
+    - is_bkl = False / 0 -> tandai sebagai Non-BKL TTN (selalu tampil)
+    - is_bkl = None      -> reset ke deteksi otomatis (Sari Roti)
+    """
+    plu_clean = clean_plu_raw(plu)
+    plu_norm = _normalize_plu_nonempty(plu_clean)
+    if not plu_clean or not plu_norm:
+        return False
+
+    if is_bkl is None or str(is_bkl).strip().lower() in ('none', 'null', 'auto', ''):
+        bkl_val = None
+    elif isinstance(is_bkl, str):
+        bkl_val = 1 if is_bkl.strip().lower() in ('1', 'true', 'yes', 'y', 'bkl') else 0
+    else:
+        bkl_val = 1 if bool(is_bkl) else 0
+
+    name_clean = str(name or '').strip()
+    _call_init_db()
+    conn = _call_get_connection()
+    try:
+        cursor = conn.cursor()
+        target_plu = plu_clean
+        cursor.execute(
+            "SELECT plu FROM custom_product_categories WHERE plu = ? OR (plu_norm != '' AND plu_norm = ?) LIMIT 1",
+            (plu_clean, plu_norm),
+        )
+        existing = cursor.fetchone()
+        if existing:
+            target_plu = str(existing['plu'] or '').strip() or plu_clean
+            cursor.execute(
+                """
+                UPDATE custom_product_categories
+                SET is_ttn_bkl = ?,
+                    plu_norm = CASE WHEN plu_norm IS NULL OR plu_norm = '' THEN ? ELSE plu_norm END,
+                    name = CASE WHEN ? != '' THEN ? ELSE name END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE plu = ?
+                """,
+                (bkl_val, plu_norm, name_clean, name_clean, target_plu),
+            )
+        else:
+            cursor.execute(
+                """
+                INSERT INTO custom_product_categories (
+                    plu, plu_norm, barcode, name, category_code, category_label, ttn_jenis, is_ttn_bkl, updated_at
+                ) VALUES (?, ?, '', ?, 'GROSIR_74', ?, '', ?, CURRENT_TIMESTAMP)
+                """,
+                (target_plu, plu_norm, name_clean, get_category_label('GROSIR_74'), bkl_val),
+            )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
 def get_product_category(plu, name=None):
     """
     Mengembalikan dict kategori lengkap untuk satu produk, mengecek pemetaan kustom terlebih dahulu.

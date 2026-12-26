@@ -11,6 +11,8 @@
 let currentTtnDate = null;
 let currentTtnStatusFilter = 'ALL'; // 'ALL', 'AVAILABLE', 'OOS'
 let currentTtnSearchQuery = '';
+let currentTtnHideBkl = false;
+let ttnHideBklInitialized = false;
 let cachedTtnData = null;
 let ttnSearchTimer = null;
 let selectedTtnPlus = new Set(); // Set of checked 7-digit PLU strings
@@ -51,15 +53,138 @@ function formatTtnDateLabel(isoDate) {
   return isoDate;
 }
 
+function getTtnScopeItems() {
+  const allItems = (cachedTtnData && Array.isArray(cachedTtnData.items)) ? cachedTtnData.items : [];
+  if (!currentTtnHideBkl) return allItems;
+  return allItems.filter(it => !Boolean(it.is_ttn_bkl));
+}
+
+function computeTtnLiveKpi(scopeItems) {
+  const list = Array.isArray(scopeItems) ? scopeItems : [];
+  let totalSku = list.length;
+  let inStockSku = 0;
+  let oosSku = 0;
+  let deficitSku = 0;
+  let totalSales = 0;
+  let totalStockQty = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    const stk = Number(it.qty_stock) || 0;
+    const isOos = Boolean(it.is_oos) || stk <= 0 || it.status === 'OOS';
+    if (isOos) oosSku++;
+    else inStockSku++;
+    if (stk < 0 || Boolean(it.is_deficit)) deficitSku++;
+    totalSales += Number(it.sales_amount) || 0;
+    totalStockQty += stk;
+  }
+
+  const oosRate = totalSku > 0 ? Math.round((oosSku / totalSku) * 10000) / 100 : 0.0;
+  return {
+    total_sku: totalSku,
+    in_stock_sku: inStockSku,
+    oos_sku: oosSku,
+    deficit_sku: deficitSku,
+    oos_rate_pct: oosRate,
+    total_sales: totalSales,
+    total_stock_qty: totalStockQty,
+  };
+}
+
+function updateTtnBklCounterUI() {
+  const allItems = (cachedTtnData && Array.isArray(cachedTtnData.items)) ? cachedTtnData.items : [];
+  const bklCount = allItems.reduce((acc, it) => acc + (Boolean(it.is_ttn_bkl) ? 1 : 0), 0);
+  const cntEl = document.getElementById('ttn-cnt-bkl');
+  if (cntEl) cntEl.textContent = `(${formatNum(bklCount)})`;
+  const cb = document.getElementById('ttn-hide-bkl');
+  if (cb) cb.checked = Boolean(currentTtnHideBkl);
+  const quickInfo = document.getElementById('ttn-table-quick-info');
+  if (quickInfo) {
+    quickInfo.textContent = (currentTtnHideBkl && bklCount > 0)
+      ? `${formatNum(bklCount)} BKL disembunyikan`
+      : '';
+  }
+}
+
+function pruneHiddenBklFromSelection() {
+  if (!currentTtnHideBkl || !cachedTtnData || !Array.isArray(cachedTtnData.items)) return;
+  cachedTtnData.items.forEach(it => {
+    if (Boolean(it.is_ttn_bkl)) {
+      selectedTtnPlus.delete(String(it.plu));
+    }
+  });
+}
+
 function updateTtnExportButtonCount() {
-  const count = selectedTtnPlus.size;
+  const scopeItems = getTtnScopeItems();
+  const visiblePluSet = new Set(scopeItems.map(it => String(it.plu)));
+  let visibleSelectedCount = 0;
+  selectedTtnPlus.forEach(p => {
+    if (visiblePluSet.has(p)) visibleSelectedCount++;
+  });
   const labelEl = document.getElementById('btn-ttn-export-label');
   if (labelEl) {
-    labelEl.textContent = `Ekspor Excel TTN (${count})`;
+    labelEl.textContent = `Ekspor Excel TTN (${visibleSelectedCount})`;
   }
   const masterCb = document.getElementById('ttn-select-all-cb');
-  if (masterCb && cachedTtnData && Array.isArray(cachedTtnData.items) && cachedTtnData.items.length > 0) {
-    masterCb.checked = (count >= cachedTtnData.items.length);
+  if (masterCb) {
+    masterCb.checked = (scopeItems.length > 0 && visibleSelectedCount >= scopeItems.length);
+  }
+}
+
+async function onTtnHideBklChange(checked) {
+  currentTtnHideBkl = Boolean(checked);
+  ttnHideBklInitialized = true;
+  if (currentTtnHideBkl) {
+    pruneHiddenBklFromSelection();
+  }
+  updateTtnBklCounterUI();
+  const liveKpi = computeTtnLiveKpi(getTtnScopeItems());
+  renderTtnKpis(liveKpi);
+  updateTtnStatusPillCounts(liveKpi);
+  renderTtnTable();
+  updateTtnExportButtonCount();
+
+  if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_pb_settings === 'function') {
+    window.pywebview.api.save_pb_settings({ ttn_hide_bkl_default: currentTtnHideBkl }).catch(() => {});
+  }
+}
+
+async function toggleTtnItemBkl(plu, nextIsBkl, itemName) {
+  const cleanPlu = String(plu || '').trim();
+  const bklBool = Boolean(nextIsBkl);
+  if (!cleanPlu) return;
+
+  if (cachedTtnData && Array.isArray(cachedTtnData.items)) {
+    const found = cachedTtnData.items.find(it => String(it.plu) === cleanPlu);
+    if (found) {
+      found.is_ttn_bkl = bklBool;
+      found.ttn_bkl_source = 'CUSTOM';
+      found.ttn_bkl_supplier = bklBool ? (found.ttn_bkl_supplier || 'Manual BKL') : '';
+    }
+  }
+  if (bklBool && currentTtnHideBkl) {
+    selectedTtnPlus.delete(cleanPlu);
+  }
+
+  updateTtnBklCounterUI();
+  const liveKpi = computeTtnLiveKpi(getTtnScopeItems());
+  renderTtnKpis(liveKpi);
+  updateTtnStatusPillCounts(liveKpi);
+  renderTtnTable();
+  updateTtnExportButtonCount();
+
+  try {
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.set_ttn_bkl_override === 'function') {
+      const res = await window.pywebview.api.set_ttn_bkl_override(cleanPlu, bklBool, itemName || '');
+      if (res && res.success) {
+        showToast(bklBool
+          ? `PLU ${cleanPlu} ditandai BKL (disembunyikan saat filter aktif).`
+          : `PLU ${cleanPlu} ditandai Non-BKL (selalu tampil di rekap).`);
+      }
+    }
+  } catch (err) {
+    console.error('Gagal menyimpan status BKL TTN:', err);
   }
 }
 
@@ -89,18 +214,29 @@ async function loadTtnStockData(targetDate = null) {
     cachedTtnData = res;
     currentTtnDate = res.selected_date || (res.dates && res.dates[0]) || null;
 
-    // Default auto-select OOS items on first load so export works immediately if desired
-    if (selectedTtnPlus.size === 0 && Array.isArray(res.items)) {
-      res.items.forEach(it => {
+    if (!ttnHideBklInitialized && res.ttn_hide_bkl_default !== undefined) {
+      currentTtnHideBkl = Boolean(res.ttn_hide_bkl_default);
+      ttnHideBklInitialized = true;
+    }
+
+    const scopeItems = getTtnScopeItems();
+
+    // Default auto-select OOS items on first load (hanya dari scope aktif agar BKL tersembunyi tidak ikut terpilih)
+    if (selectedTtnPlus.size === 0 && scopeItems.length > 0) {
+      scopeItems.forEach(it => {
         if (Boolean(it.is_oos) || Number(it.qty_stock) <= 0) {
           selectedTtnPlus.add(String(it.plu));
         }
       });
+    } else if (currentTtnHideBkl) {
+      pruneHiddenBklFromSelection();
     }
 
     populateTtnDateSelect(res.dates, currentTtnDate);
-    renderTtnKpis(res.kpi);
-    updateTtnStatusPillCounts(res.kpi);
+    updateTtnBklCounterUI();
+    const effectiveKpi = currentTtnHideBkl ? computeTtnLiveKpi(scopeItems) : (res.kpi || computeTtnLiveKpi(scopeItems));
+    renderTtnKpis(effectiveKpi);
+    updateTtnStatusPillCounts(effectiveKpi);
     renderTtnTable();
     updateTtnExportButtonCount();
   } catch (err) {
@@ -201,7 +337,7 @@ function toggleTtnRowCheckbox(plu, checked) {
 }
 
 function toggleSelectAllTtn(checked) {
-  const items = (cachedTtnData && Array.isArray(cachedTtnData.items)) ? cachedTtnData.items : [];
+  const items = getTtnScopeItems();
   if (checked) {
     items.forEach(it => selectedTtnPlus.add(String(it.plu)));
   } else {
@@ -212,7 +348,7 @@ function toggleSelectAllTtn(checked) {
 }
 
 function selectAllOosTtn() {
-  const items = (cachedTtnData && Array.isArray(cachedTtnData.items)) ? cachedTtnData.items : [];
+  const items = getTtnScopeItems();
   selectedTtnPlus.clear();
   items.forEach(it => {
     if (Boolean(it.is_oos) || Number(it.qty_stock) <= 0 || it.status === 'OOS') {
@@ -221,11 +357,11 @@ function selectAllOosTtn() {
   });
   renderTtnTable();
   updateTtnExportButtonCount();
-  showToast(`${selectedTtnPlus.size} barang TTN Habis (OOS) dipilih.`);
+  showToast(`${selectedTtnPlus.size} barang TTN Habis dipilih.`);
 }
 
 function selectNegativeTtn() {
-  const items = (cachedTtnData && Array.isArray(cachedTtnData.items)) ? cachedTtnData.items : [];
+  const items = getTtnScopeItems();
   selectedTtnPlus.clear();
   items.forEach(it => {
     if (Boolean(it.is_deficit) || Number(it.qty_stock) < 0) {
@@ -281,9 +417,9 @@ function renderTtnTable() {
     return;
   }
 
-  const allItems = cachedTtnData.items;
+  const scopeItems = getTtnScopeItems();
 
-  const filtered = allItems.filter(item => {
+  const filtered = scopeItems.filter(item => {
     const isOos = Boolean(item.is_oos) || Number(item.qty_stock) <= 0 || item.status === 'OOS';
     if (currentTtnStatusFilter === 'AVAILABLE' && isOos) return false;
     if (currentTtnStatusFilter === 'OOS' && !isOos) return false;
@@ -299,7 +435,11 @@ function renderTtnTable() {
   });
 
   if (countInfo) {
-    countInfo.textContent = `Menampilkan ${formatNum(filtered.length)} dari total ${formatNum(allItems.length)} barang TTN (${selectedTtnPlus.size} dipilih)`;
+    const visiblePluSet = new Set(scopeItems.map(it => String(it.plu)));
+    let selCnt = 0;
+    selectedTtnPlus.forEach(p => { if (visiblePluSet.has(p)) selCnt++; });
+    const bklHiddenNote = currentTtnHideBkl ? ' • BKL disembunyikan' : '';
+    countInfo.textContent = `Menampilkan ${formatNum(filtered.length)} dari total ${formatNum(scopeItems.length)} barang TTN (${selCnt} dipilih${bklHiddenNote})`;
   }
 
   const sumSales = filtered.reduce((acc, curr) => acc + (Number(curr.sales_amount) || 0), 0);
@@ -341,6 +481,12 @@ function renderTtnTable() {
       optionsHtml += `<option value="${escapeTtnHtml(opt)}"${selAttr}>${escapeTtnHtml(opt)}</option>`;
     });
 
+    const isBkl = Boolean(item.is_ttn_bkl);
+    const bklSup = item.ttn_bkl_supplier ? ` · ${escapeTtnHtml(item.ttn_bkl_supplier)}` : '';
+    const bklPillHtml = isBkl
+      ? `<button type="button" class="ttn-bkl-pill ttn-bkl-pill-active" onclick="toggleTtnItemBkl('${safePluJs}', false, '${safeNameJs}')" title="Barang BKL rutin — klik untuk ubah jadi Non-BKL">🚚 BKL${bklSup}</button>`
+      : `<button type="button" class="ttn-bkl-pill ttn-bkl-pill-add" onclick="toggleTtnItemBkl('${safePluJs}', true, '${safeNameJs}')" title="Tandai sebagai barang BKL rutin (bisa disembunyikan)">+ BKL</button>`;
+
     html += `
       <tr style="${isChecked ? 'background: #F0FDF4;' : ''}">
         <td class="center">
@@ -348,7 +494,12 @@ function renderTtnTable() {
         </td>
         <td class="center" style="color: #94A3B8; font-size: 11px;">${idx + 1}</td>
         <td class="center" style="font-family: monospace; font-weight: 600; color: #475569;">${pluStr}</td>
-        <td style="font-weight: 600; color: #0F172A;">${escapeTtnHtml(item.name)}</td>
+        <td style="font-weight: 600; color: #0F172A;">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <span>${escapeTtnHtml(item.name)}</span>
+            ${bklPillHtml}
+          </div>
+        </td>
         <td>
           <select class="select-input ttn-jenis-select" style="width: 100%; font-size: 11px; padding: 3px 6px;" onchange="onTtnJenisChange('${safePluJs}', this.value, '${safeNameJs}')">
             ${optionsHtml}
@@ -435,13 +586,14 @@ async function exportTtnExcel() {
       showToast('API export_ttn_stock_excel tidak tersedia.', true);
       return;
     }
-    const checkedList = Array.from(selectedTtnPlus);
+    const scopePluSet = new Set(getTtnScopeItems().map(it => String(it.plu)));
+    const checkedList = Array.from(selectedTtnPlus).filter(p => scopePluSet.has(p));
     if (checkedList.length === 0) {
       showToast('Pilih minimal 1 barang TTN (centang checkbox) sebelum mengekspor Excel.', true);
       return;
     }
     showToast(`Mengekspor ${checkedList.length} barang TTN tercentang ke Excel...`);
-    const res = await window.pywebview.api.export_ttn_stock_excel(currentTtnDate, null, checkedList);
+    const res = await window.pywebview.api.export_ttn_stock_excel(currentTtnDate, null, checkedList, currentTtnHideBkl);
     if (res && res.success) {
       showToast(`Berhasil mengekspor ${res.total_items || checkedList.length} barang TTN ke ${res.path}!`);
     } else if (res && res.cancelled) {

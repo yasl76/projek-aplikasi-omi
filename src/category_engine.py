@@ -614,6 +614,106 @@ def is_bkl_item(
         return False
     return bool(get_bkl_brand(plu=plu, name=name, modis_racks=modis_racks))
 
+
+# ==============================================================================
+# DETEKSI BARANG BKL KHUSUS TTN (RUTIN SUPPLIER — DEFAULT: SARI ROTI)
+# ==============================================================================
+
+_TTN_BKL_SUPPLIER_PATTERNS: List[Tuple[str, re.Pattern]] = [
+    ('Sari Roti', re.compile(r'\bSARI\s*ROTI\b', re.IGNORECASE)),
+]
+
+
+def get_ttn_bkl_supplier(plu: Any = None, name: Any = '') -> str:
+    """
+    Mengembalikan nama supplier BKL rutin khusus barang TTN (default: 'Sari Roti' yang rutin datang tiap Jumat).
+    Barang TTN lain (Greenfields, Galon, Paletas, Buah, Telur, dll.) dipesan manual sehingga default bukan BKL,
+    namun user tetap dapat menandai override 1-klik per barang di tabel TTN.
+    """
+    n_up = _safe_upper_str(name)
+    if not n_up:
+        return ''
+    for supplier_name, pat in _TTN_BKL_SUPPLIER_PATTERNS:
+        if pat.search(n_up):
+            return supplier_name
+    return ''
+
+
+def is_ttn_bkl_item(plu: Any = None, name: Any = '') -> bool:
+    """Mengembalikan True jika item TTN terdeteksi otomatis sebagai barang BKL rutin (Sari Roti)."""
+    return bool(get_ttn_bkl_supplier(plu=plu, name=name))
+
+
+# ==============================================================================
+# PRIORITAS RAK MODIS FAST-MOVING (HASIL AUDIT VELOCITY TOKO) & RAK PERISHABLE
+# ==============================================================================
+
+PERISHABLE_MODIS_RACKS: Set[str] = {
+    'RCP01O02241',
+    'BAKMB02077',
+    'BAKAN02080',
+}
+
+# Peringkat rak MODIS berdasarkan total kuantitas & velocity/SKU toko:
+# Tier 1 (Ultra Fast): Cooler 3 Pintu (51.2/SKU), Instant Food/Mie (62.7/SKU), Rokok (omzet #1), Beverage Single (25.8/SKU), Cooler Perishable (24.2/SKU)
+# Tier 2 (Fast Moving): Snack & Biscuit, Meja Kasir, Basic Food/Sembako, Breakfast/Kopi, Confectionary, Paper/Tisu
+MODIS_FAST_MOVING_RACK_PRIORITY: Dict[str, Tuple[int, int, str]] = {
+    'CLB03TP02240': (1, 1, 'Cooler 3 Pintu'),
+    'IFD01DO01501': (1, 2, 'Mie & Instant Food'),
+    'R07600002':    (1, 3, 'Rak Rokok'),
+    'BEV01O01498':  (1, 4, 'Minuman Rak'),
+    'RCP01O02241':  (1, 5, 'Cooler Perishable'),
+    'SNB08DO01546': (2, 6, 'Snack & Biskuit'),
+    'R101BO01704':  (2, 7, 'Meja Kasir'),
+    'BFD02DO01493': (2, 8, 'Sembako & Basic Food'),
+    'BRE01O01489':  (2, 9, 'Sarapan & Kopi'),
+    'CON01DO01517': (2, 10, 'Permen & Coklat'),
+    'PPT01O01601':  (2, 11, 'Tisu & Paper'),
+}
+
+_TIER1_RACK_NAME_RE = re.compile(r'\b(?:COOLER|CHILLER|INSTANT\s*FOOD|ROKOK|BEVERAGE)\b', re.IGNORECASE)
+_TIER2_RACK_NAME_RE = re.compile(r'\b(?:SNACK|BISCUIT|KASIR|BASIC\s*FOOD|BREAKFAST|CONFECTIONARY|PAPER)\b', re.IGNORECASE)
+
+
+def get_modis_rack_fast_priority(modis_racks: Any = None, nama_modis: Any = '') -> Tuple[int, int]:
+    """
+    Mengembalikan tuple (rack_fast_tier, rack_fast_rank):
+      - Tier 1 (rank 1..5): Rak Ultra Fast (Cooler 3 Pintu, Mie Instan, Rokok, Minuman, Cooler Perishable)
+      - Tier 2 (rank 6..11): Rak Fast Moving (Snack, Kasir, Basic Food, Breakfast, Confectionary, Paper)
+      - Tier 3 (rank 50): Rak MODIS reguler lainnya
+      - Tier 4 (rank 99): Non-MODIS / belum terdaftar di planogram
+    """
+    rack_codes = _extract_modis_rack_codes(modis_racks)
+    best: Optional[Tuple[int, int]] = None
+    for rc in rack_codes:
+        if rc in MODIS_FAST_MOVING_RACK_PRIORITY:
+            tier, rank, _ = MODIS_FAST_MOVING_RACK_PRIORITY[rc]
+            cand = (tier, rank)
+            if best is None or cand < best:
+                best = cand
+    if best is not None:
+        return best
+
+    nm_up = _safe_upper_str(nama_modis)
+    if nm_up:
+        if _TIER1_RACK_NAME_RE.search(nm_up):
+            return (1, 15)
+        if _TIER2_RACK_NAME_RE.search(nm_up):
+            return (2, 25)
+
+    if rack_codes:
+        return (3, 50)
+    return (4, 99)
+
+
+def is_perishable_modis_rack(modis_racks: Any = None, nama_modis: Any = '') -> bool:
+    """Mengembalikan True jika item berada di rak perishable/chiller/bakery yang wajib batas kadaluarsa ketat."""
+    rack_codes = _extract_modis_rack_codes(modis_racks)
+    if any(rc in PERISHABLE_MODIS_RACKS for rc in rack_codes):
+        return True
+    nm_up = _safe_upper_str(nama_modis)
+    return bool(nm_up and ('COOLER PERISHABLE' in nm_up or 'BAKERY' in nm_up))
+
 _INSTANT_NOODLE_PACK_RE = re.compile(
     r'\b(?:INDOMIE|INDOMI|SEDAAP|SDP\s*MI|SARIMI|SUPERMI|INTERMI|MIE\s*ECO|GAGA\s*100|MIE\s*SUKSES)\b',
     re.IGNORECASE

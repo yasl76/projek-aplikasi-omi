@@ -325,131 +325,129 @@
           </div>
         </div>
 
-        <!-- SUB-PANEL 1: ORDER PB INDOGROSIR (DC) -->
+        <!-- SUB-PANEL 1: ORDER PB INDOGROSIR (DC) — TAMPILAN SIMPEL RAMAH AWAM (v3.6.0) -->
         <div id="pb-panel-indogrosir" class="panel-stack" style="display: flex;">
 
-          <!-- DATA SOURCE CONTROL BAR (COMPACT) -->
-          <div class="card card-compact card-accent-emerald flex-between" id="pb-source-banner">
-            <div class="flex-row" style="gap: 10px;">
-              <div id="pb-source-icon" class="pb-source-icon">🟢</div>
-              <div>
-                <div class="flex-row">
-                  <span class="section-heading" id="pb-source-title">Sumber Data: Laporan Stok Harian Aktif</span>
-                  <span class="badge badge-up" id="pb-source-badge">Stok Harian Terisolasi</span>
-                </div>
-                <div class="section-subtext" id="pb-source-desc">
-                  Data draf PB disimpan aman di database lokal. Produk YCG dikecualikan otomatis.
-                </div>
-              </div>
+          <!-- SLIM 1-BARIS STATUS BAR -->
+          <div class="card card-compact card-accent-emerald flex-between pb-slim-banner" id="pb-source-banner">
+            <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
+              <div id="pb-source-icon" class="pb-source-icon pb-source-icon-sm">🟢</div>
+              <span class="section-heading" id="pb-source-title">Basis Stok LPP Aktif</span>
+              <span class="badge badge-up" id="pb-source-badge">Stok LPP</span>
+              <span class="section-subtext pb-source-desc-inline" id="pb-source-desc">
+                Simpan lokal aman. YCG otomatis dikecualikan.
+              </span>
             </div>
 
-            <div class="flex-row">
-              <button class="btn btn-secondary btn-sm" id="btn-pb-fallback" onclick="togglePbSourceFallback()" style="font-size: 11px;">
-                <span id="btn-pb-fallback-label">Gunakan Data Periode Terakhir</span>
+            <div class="flex-row" style="gap: 6px;">
+              <button class="btn btn-secondary btn-sm" id="btn-open-pb-settings" onclick="openPbSettingsModal()" title="Atur mode urut default, target hari stok, pembulatan dus, &amp; sumber data bulanan">
+                ⚙️ Pengaturan
               </button>
             </div>
           </div>
 
-          <!-- 4 KPI CARDS FOR PB INDOGROSIR -->
+          <!-- 4 KPI CARDS FOR PB INDOGROSIR (BAHASA SEHARI-HARI & BASIS HPP) -->
           <div class="kpi-grid">
             <div class="card">
-              <div class="card-title" id="pb-kpi-budget-title">Est. Kebutuhan Modal Order</div>
+              <div class="card-title" id="pb-kpi-budget-title">Est. Modal Belanja (HPP)</div>
               <div class="card-value" id="pb-kpi-budget">Rp 0</div>
-              <div class="card-sub" id="pb-kpi-units">0 Unit Fisik Order</div>
+              <div class="card-sub" id="pb-kpi-units">0 Pcs Disarankan Pesan</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
-                <span>Stok Habis Total (OOS)</span>
-                <span class="badge badge-down">Darurat</span>
+                <span>Stok Habis</span>
+                <span class="badge badge-down">Segera Pesan</span>
               </div>
               <div class="card-value font-danger" id="pb-kpi-oos">0 SKU</div>
-              <div class="card-sub" id="pb-kpi-oos-sub">Stok di rak/gudang 0 Pcs</div>
+              <div class="card-sub" id="pb-kpi-oos-sub">Stok di rak 0 Pcs</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
                 <span>Stok Menipis</span>
-                <span class="badge badge-warning">Perlu Order</span>
+                <span class="badge badge-warning">Perlu Pesan</span>
               </div>
               <div class="card-value text-orange" id="pb-kpi-a-kritis">0 SKU</div>
-              <div class="card-sub" id="pb-kpi-reorder-sub">0 SKU Perlu Restock</div>
+              <div class="card-sub" id="pb-kpi-reorder-sub">0 SKU Perlu Pesan</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
                 <span>Stok Berlebih</span>
-                <span class="badge badge-purple-soft">Modal Tertahan</span>
+                <span class="badge badge-purple-soft">Tahan Dulu</span>
               </div>
               <div class="card-value font-purple" id="pb-kpi-overload">0 SKU</div>
-              <div class="card-sub" id="pb-kpi-overload-sub">Tertahan: Rp 0</div>
+              <div class="card-sub" id="pb-kpi-overload-sub">Modal Tertahan: Rp 0</div>
             </div>
           </div>
 
-          <!-- 9-COLUMN PB INDOGROSIR TABLE (PARETO x LPP HYBRID + CLIENT-SIDE INSTANT SEARCH) -->
+          <!-- 9-COLUMN PB INDOGROSIR TABLE (2-ROW CLEAN TOOLBAR + COLLAPSIBLE ADVANCED FILTER) -->
           <div class="table-container">
             <div class="table-toolbar pb-toolbar-stacked">
-              <!-- BARIS 1: SEARCH INSTAN + 5 STATUS PILL KONSISTEN + AKSI POS/EXCEL -->
+              <!-- BARIS 1: CARI + 5 MODE SORTING + PILIH RAK + FILTER LANJUTAN + EKSPOR -->
               <div class="pb-toolbar-row">
-                <div class="flex-row" style="flex: 1; min-width: 280px;">
-                  <input type="text" id="pb-search" class="search-input" style="min-width: 250px; flex: 1; max-width: 360px;" placeholder="Cari nama barang, PLU (7770/0007770), atau rak MODIS..." oninput="onPbFilterChange()">
+                <div class="flex-row" style="flex: 1; min-width: 260px; flex-wrap: wrap;">
+                  <input type="text" id="pb-search" class="search-input" style="min-width: 210px; flex: 1; max-width: 300px;" placeholder="Cari nama barang, PLU, atau rak..." oninput="onPbFilterChange()">
 
-                  <div class="btn-pill-group" id="pb-stock-pills">
-                    <button class="btn-pill active" data-filter="RESTOCK" onclick="setPbStockFilter('RESTOCK', this)">🛒 Perlu Order <span id="pb-cnt-restock" class="pill-count"></span></button>
-                    <button class="btn-pill" data-filter="OOS" onclick="setPbStockFilter('OOS', this)">🚨 Habis (OOS) <span id="pb-cnt-oos" class="pill-count"></span></button>
-                    <button class="btn-pill" data-filter="MENIPIS" onclick="setPbStockFilter('MENIPIS', this)">⚡ Menipis <span id="pb-cnt-menipis" class="pill-count"></span></button>
-                    <button class="btn-pill" data-filter="OVERLOAD" onclick="setPbStockFilter('OVERLOAD', this)" style="border-color: #DDD6FE; color: #7C3AED;">🟣 Berlebih <span id="pb-cnt-overload" class="pill-count"></span></button>
-                    <button class="btn-pill" data-filter="ALL" onclick="setPbStockFilter('ALL', this)">📦 Semua SKU <span id="pb-cnt-all" class="pill-count"></span></button>
-                  </div>
+                  <select id="pb-sort-select" class="select-input pb-sort-select-prominent" onchange="onPbSortChange()" title="Pilih cara mengurutkan daftar belanja PB (angka saran pesan tetap sama)">
+                    <option value="DISPLAY_EMPTY_FIRST" selected>🔴 Urut: Pajangan Kosong Dulu</option>
+                    <option value="PARETO_PRIORITY">🏆 Urut: Prioritas Omzet (A→B→C)</option>
+                    <option value="MODIS_ROUTE">📍 Urut: Jalur Rak (MODIS → Shelf)</option>
+                    <option value="VELOCITY_DESC">⚡ Urut: Paling Cepat Laku (Pcs/Hr)</option>
+                    <option value="ORDER_DESC">📦 Urut: Jumlah Pesan Terbesar</option>
+                  </select>
+
+                  <select id="pb-modis-select" class="select-input" style="min-width: 205px; max-width: 245px;" onchange="onPbModisFilterChange()" title="Filter berdasarkan lokasi Rak MODIS">
+                    <option value="ALL">📍 Semua Rak MODIS</option>
+                  </select>
                 </div>
 
-                <div class="flex-row">
-                  <button class="btn btn-secondary btn-sm" id="btn-copy-all-pb-plu" onclick="copyAllPbOrderPlus()" title="Salin seluruh nomor PLU 7-digit yang memiliki Order &gt; 0 ke clipboard POS">
-                    <span>📋 Copy Semua PLU Order</span>
+                <div class="flex-row" style="gap: 6px;">
+                  <button class="btn btn-secondary btn-sm" id="btn-pb-toggle-advanced" onclick="togglePbAdvancedDrawer()" title="Tampilkan filter Kelas A/B/C, Barang Baru, BKL Indogrosir, &amp; Reset Centang">
+                    🎛️ Filter <span id="pb-adv-caret">▾</span>
                   </button>
-                  <button class="btn btn-secondary btn-sm" id="btn-export-pb" onclick="exportPbExcelFile()">
+                  <button class="btn btn-primary btn-sm" id="btn-export-pb" onclick="exportPbExcelFile()">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    <span id="btn-export-pb-label">Ekspor Formulir PB Indogrosir</span>
+                    <span id="btn-export-pb-label">Ekspor Excel PB</span>
                   </button>
                 </div>
               </div>
 
-              <!-- BARIS 2: FILTER KELAS PARETO + RAK MODIS + SORTIR (MODIS-FIRST) -->
+              <!-- BARIS 2: PILL STATUS RINGKAS + PROGRES SELESAI + COPY PLU -->
               <div class="pb-toolbar-subrow">
+                <div class="btn-pill-group" id="pb-stock-pills">
+                  <button class="btn-pill active" data-filter="RESTOCK" onclick="setPbStockFilter('RESTOCK', this)">🛒 Perlu Pesan <span id="pb-cnt-restock" class="pill-count"></span></button>
+                  <button class="btn-pill" data-filter="OOS" onclick="setPbStockFilter('OOS', this)">🔴 Habis <span id="pb-cnt-oos" class="pill-count"></span></button>
+                  <button class="btn-pill" data-filter="MENIPIS" onclick="setPbStockFilter('MENIPIS', this)">🟡 Menipis <span id="pb-cnt-menipis" class="pill-count"></span></button>
+                  <button class="btn-pill" data-filter="OVERLOAD" onclick="setPbStockFilter('OVERLOAD', this)" style="border-color: #DDD6FE; color: #7C3AED;">🟣 Berlebih <span id="pb-cnt-overload" class="pill-count"></span></button>
+                  <button class="btn-pill" data-filter="ALL" onclick="setPbStockFilter('ALL', this)">📦 Semua <span id="pb-cnt-all" class="pill-count"></span></button>
+                </div>
+
+                <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
+                  <span class="badge pb-progress-pill" id="pb-checked-progress" title="Progres barang yang sudah dicentang / di-copy ke POS">✅ Sudah Di-PB: 0 / 0</span>
+                  <label class="filter-checkbox-chip" title="Sembunyikan barang yang sudah dicentang agar fokus ke sisa yang belum diinput ke POS">
+                    <input type="checkbox" id="pb-hide-checked" onchange="onPbHideCheckedChange(this.checked)">
+                    <span>Sembunyikan Selesai</span>
+                  </label>
+                  <button class="btn btn-secondary btn-sm" id="btn-copy-all-pb-plu" onclick="copyAllPbOrderPlus()" title="Salin seluruh nomor PLU 7-digit yang memiliki Pesan &gt; 0 ke clipboard POS">
+                    <span>📋 Copy Semua PLU</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- DRAWER FILTER LANJUTAN (TERLIPAT DEFAULT AGAR LAYAR KASIR SUPER BERSIH) -->
+              <div id="pb-advanced-drawer" class="pb-advanced-drawer" style="display: none;">
                 <div class="btn-pill-group" id="pb-class-pills">
                   <button class="btn-pill active" data-cls="ALL" onclick="setPbClassFilter('ALL', this)">Semua Kelas</button>
                   <button class="btn-pill" data-cls="A" onclick="setPbClassFilter('A', this)">🏆 Kelas A</button>
                   <button class="btn-pill" data-cls="B" onclick="setPbClassFilter('B', this)">⭐ Kelas B</button>
                   <button class="btn-pill" data-cls="C" onclick="setPbClassFilter('C', this)">Kelas C</button>
-                  <button class="btn-pill" data-cls="LPP_ONLY" onclick="setPbClassFilter('LPP_ONLY', this)" title="Barang baru / non-Pareto yang hanya ada di LPP">🆕 LPP Only</button>
-                  <button class="btn-pill" data-cls="PARETO_ONLY" onclick="setPbClassFilter('PARETO_ONLY', this)" title="Barang yang ada di Pareto bulanan tetapi tidak tercetak di LPP terbaru" style="border-color: #FDE68A; color: #B45309;">⚠️ Cek LPP <span id="pb-cnt-pareto-only" class="pill-count"></span></button>
+                  <button class="btn-pill" data-cls="LPP_ONLY" onclick="setPbClassFilter('LPP_ONLY', this)" title="Barang baru yang belum ada di catatan Pareto bulanan">🆕 Barang Baru</button>
+                  <button class="btn-pill" data-cls="PARETO_ONLY" onclick="setPbClassFilter('PARETO_ONLY', this)" title="Barang yang ada di Pareto bulanan tetapi tidak tercetak di LPP terbaru" style="border-color: #FDE68A; color: #B45309;">⚠️ Belum di LPP <span id="pb-cnt-pareto-only" class="pill-count"></span></button>
                 </div>
 
-                <div class="flex-row">
-                  <label class="filter-checkbox-chip" title="Sertakan barang BKL supplier langsung (Mr. Bread, Wall's, Yakult, Arnon) ke daftar &amp; ekspor PB Indogrosir">
+                <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
+                  <label class="filter-checkbox-chip" title="Sertakan barang BKL supplier langsung (Mr. Bread, Wall's, Yakult, Arnon) ke daftar PB Indogrosir">
                     <input type="checkbox" id="pb-include-bkl" onchange="onPbIncludeBklChange(this.checked)">
-                    <span>🚚 Sertakan BKL <span id="pb-cnt-bkl" style="color: #64748B;"></span></span>
-                  </label>
-
-                  <select id="pb-modis-select" class="select-input" style="min-width: 240px;" onchange="onPbModisFilterChange()" title="Filter berdasarkan lokasi Rak MODIS">
-                    <option value="ALL">📍 Semua Rak MODIS</option>
-                  </select>
-
-                  <select id="pb-sort-select" class="select-input" onchange="onPbSortChange()" title="Urutan prioritas tabel PB">
-                    <option value="PARETO_PRIORITY">🏆 Urut: Prioritas Pareto × Stok</option>
-                    <option value="SALES_DESC">💰 Urut: Omset Pareto Tertinggi</option>
-                    <option value="ORDER_DESC">📦 Urut: Order (Pcs) Tertinggi</option>
-                  </select>
-                </div>
-              </div>
-
-              <!-- BARIS 3: PROGRES CENTANG "SUDAH DI-PB" (v3.5.2) -->
-              <div class="pb-checklist-strip">
-                <div class="flex-row">
-                  <span class="badge pb-progress-pill" id="pb-checked-progress" title="Progres barang yang sudah dicentang / di-copy ke POS">✅ Sudah Di-PB: 0 / 0</span>
-                  <span class="pb-checklist-hint">Klik <strong>📋 Copy</strong> PLU otomatis menandai barang sudah di-PB.</span>
-                </div>
-                <div class="flex-row">
-                  <label class="filter-checkbox-chip" title="Sembunyikan barang yang sudah dicentang agar fokus ke sisa yang belum di-PB">
-                    <input type="checkbox" id="pb-hide-checked" onchange="onPbHideCheckedChange(this.checked)">
-                    <span>Sembunyikan Sudah Di-PB</span>
+                    <span>🚚 Sertakan BKL Indogrosir <span id="pb-cnt-bkl" style="color: #64748B;"></span></span>
                   </label>
                   <button class="btn btn-secondary btn-sm" id="btn-reset-pb-checked" onclick="resetPbCheckedItems()" title="Bersihkan semua centang pada sesi LPP ini">↺ Reset Centang</button>
                 </div>
@@ -465,16 +463,16 @@
                   <th style="width: 62px;">☑ #</th>
                   <th style="width: 115px;">PLU</th>
                   <th>Nama Produk</th>
-                  <th style="width: 195px;">Lokasi Rak MODIS</th>
-                  <th class="center" style="width: 82px;">Kelas</th>
+                  <th style="width: 195px;">Lokasi Rak</th>
+                  <th class="center" style="width: 78px;">Kelas</th>
                   <th class="num" style="width: 72px;">Stok</th>
-                  <th class="num" style="width: 64px;">PKM</th>
-                  <th class="num" style="width: 135px;">Performa Jual</th>
-                  <th class="num" style="width: 120px; color: #0F172A; font-weight: 700;">Order (Pcs)</th>
+                  <th class="num" style="width: 68px;" title="Batas minimal stok di POS (PKM)">PKM</th>
+                  <th class="num" style="width: 135px;">Kecepatan Jual</th>
+                  <th class="num" style="width: 132px; color: #0F172A; font-weight: 700;">Pesan (Pcs)</th>
                 </tr>
               </thead>
               <tbody id="pb-table-body">
-                <tr><td colspan="9" class="center table-empty-cell">Memuat data rekomendasi pengadaan...</td></tr>
+                <tr><td colspan="9" class="center table-empty-cell">Memuat daftar belanja PB...</td></tr>
               </tbody>
             </table>
 
@@ -485,31 +483,31 @@
                 <span id="pb-page-info" class="pagination-info">Halaman 1 / 1</span>
                 <button class="btn btn-secondary btn-sm" id="pb-btn-next" onclick="changePbPage(1)" disabled>Berikutnya &rarr;</button>
               </div>
-              <span id="pb-footer-budget" style="font-weight: 700; color: #0F172A;">Total Estimasi: Rp 0</span>
+              <span id="pb-footer-budget" style="font-weight: 700; color: #0F172A;">Total Est. Modal: Rp 0</span>
             </div>
           </div>
         </div>
 
-        <!-- SUB-PANEL 2: PELACAKAN STOK BARANG TTN (TITAN / GROSIR 74) -->
+        <!-- SUB-PANEL 2: PELACAKAN STOK BARANG TTN (TITAN / GROSIR 74) — SIMPEL + SEMBUNYIKAN BKL SARI ROTI -->
         <div id="pb-panel-ttn" class="panel-stack" style="display: none;">
 
-          <!-- HEADER SECTION & ACTION BAR -->
-          <div class="card card-accent-emerald flex-between" style="padding: 16px 20px;">
-            <div class="flex-row-md">
-              <div class="modal-icon-box modal-icon-emerald">🌾</div>
+          <!-- HEADER SECTION & ACTION BAR (SLIM) -->
+          <div class="card card-compact card-accent-emerald flex-between">
+            <div class="flex-row" style="gap: 10px;">
+              <div class="pb-source-icon pb-source-icon-sm">🌾</div>
               <div>
                 <div class="flex-row">
-                  <span class="section-heading-lg">Pelacakan Stok Barang TTN (Titan / Grosir 74)</span>
+                  <span class="section-heading">Pantauan &amp; Rekap Barang TTN (Titan 74)</span>
                   <span class="badge badge-up" id="ttn-header-badge">Multi-Snapshot</span>
                 </div>
                 <div class="section-subtext">
-                  Prioritas utama barang kosong (OOS) beromset tertinggi dan riwayat pergerakan stok harian.
+                  Fokus barang TTN belanja manual — barang kiriman rutin (Sari Roti) bisa disembunyikan 1 klik.
                 </div>
               </div>
             </div>
 
-            <div class="flex-row">
-              <button class="btn btn-secondary btn-sm" id="btn-ttn-export" onclick="exportTtnExcel()" title="Ekspor daftar belanja TTN tercentang ke berkas Microsoft Excel (.xlsx)">
+            <div class="flex-row" style="gap: 6px;">
+              <button class="btn btn-primary btn-sm" id="btn-ttn-export" onclick="exportTtnExcel()" title="Ekspor daftar belanja TTN tercentang ke berkas Microsoft Excel (.xlsx)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span id="btn-ttn-export-label">Ekspor Excel TTN (0)</span>
               </button>
@@ -519,29 +517,29 @@
           <!-- 4 KPI SUMMARY CARDS -->
           <div class="kpi-grid">
             <div class="card">
-              <div class="card-title">Total SKU TTN</div>
+              <div class="card-title">Total Barang TTN</div>
               <div class="card-value" id="ttn-kpi-total">0 SKU</div>
               <div class="card-sub" id="ttn-kpi-total-sub">Total portofolio barang TTN</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
                 <span>Stok Tersedia</span>
-                <span class="badge badge-up">Tersedia</span>
+                <span class="badge badge-up">Ada Stok</span>
               </div>
               <div class="card-value text-emerald" id="ttn-kpi-in-stock">0 SKU</div>
               <div class="card-sub" id="ttn-kpi-in-stock-sub">Sisa stok fisik &gt; 0 pcs</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
-                <span>Stok Habis (OOS)</span>
-                <span class="badge badge-down">Darurat</span>
+                <span>Stok Habis</span>
+                <span class="badge badge-down">Perlu Belanja</span>
               </div>
               <div class="card-value font-danger" id="ttn-kpi-oos">0 SKU</div>
               <div class="card-sub" id="ttn-kpi-oos-sub">0 SKU defisit / kosong</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
-                <span>Tingkat OOS</span>
+                <span>Persentase Habis</span>
                 <span class="badge badge-warning" id="ttn-kpi-rate-badge">Rasio</span>
               </div>
               <div class="card-value text-orange" id="ttn-kpi-oos-rate">0.0%</div>
@@ -551,12 +549,12 @@
 
           <!-- RESPONSIVE DATA TABLE CONTAINER -->
           <div class="table-container">
-            <div class="table-toolbar">
-              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <input type="text" id="ttn-search-input" class="search-input" placeholder="Cari nama barang atau nomor PLU TTN..." oninput="onTtnSearchInput()">
+            <div class="table-toolbar" style="flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <input type="text" id="ttn-search-input" class="search-input" style="width: 230px;" placeholder="Cari nama barang atau PLU TTN..." oninput="onTtnSearchInput()">
 
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <span style="font-size: 11px; font-weight: 600; color: #64748B;">Snapshot:</span>
+                <div style="display: flex; align-items: center; gap: 5px;">
+                  <span style="font-size: 11px; font-weight: 600; color: #64748B;">Tanggal:</span>
                   <select id="ttn-date-select" class="select-input" onchange="onTtnDateChange()">
                     <option value="">Memuat tanggal...</option>
                   </select>
@@ -565,11 +563,18 @@
                 <div class="btn-pill-group" id="ttn-status-pills">
                   <button class="btn-pill active" id="ttn-pill-all" onclick="setTtnStatusFilter('ALL', this)">Semua (<span id="ttn-pill-count-all">0</span>)</button>
                   <button class="btn-pill" id="ttn-pill-available" onclick="setTtnStatusFilter('AVAILABLE', this)">🟢 Tersedia (<span id="ttn-pill-count-available">0</span>)</button>
-                  <button class="btn-pill" id="ttn-pill-oos" onclick="setTtnStatusFilter('OOS', this)">🔴 Habis (OOS) (<span id="ttn-pill-count-oos">0</span>)</button>
+                  <button class="btn-pill" id="ttn-pill-oos" onclick="setTtnStatusFilter('OOS', this)">🔴 Habis (<span id="ttn-pill-count-oos">0</span>)</button>
                 </div>
+
+                <label class="filter-checkbox-chip ttn-bkl-chip" title="Sembunyikan barang BKL kiriman rutin (default: Sari Roti tiap Jumat) &amp; barang yang ditandai BKL">
+                  <input type="checkbox" id="ttn-hide-bkl" onchange="onTtnHideBklChange(this.checked)">
+                  <span>🙈 Sembunyikan BKL <span id="ttn-cnt-bkl" style="color: #64748B;">(0)</span></span>
+                </label>
               </div>
 
-              <div style="display: flex; align-items: center; gap: 8px;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <button class="btn btn-secondary btn-sm" id="btn-ttn-select-oos" onclick="selectAllOosTtn()" title="Centang semua barang yang sedang habis (di luar BKL jika disembunyikan)">✓ Pilih Habis</button>
+                <button class="btn btn-secondary btn-sm" id="btn-ttn-clear-sel" onclick="clearTtnSelection()" title="Kosongkan semua centang barang TTN">↺ Bersihkan</button>
                 <span id="ttn-table-quick-info" style="font-size: 11px; color: #64748B; font-weight: 500;"></span>
               </div>
             </div>
@@ -1060,6 +1065,114 @@
           <button class="btn btn-secondary btn-sm" onclick="closeUpdateAppModal()">Tutup</button>
           <button id="btn-upd-install" class="btn btn-primary btn-sm" onclick="triggerInstallPatchFile()">📂 Pilih File Update (.zip)</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PENGATURAN PEMILIK PB (v3.6.0) -->
+  <div id="pb-settings-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 500px; max-height: 88vh; overflow-y: auto;">
+      <div class="modal-header modal-header-bordered">
+        <div class="flex-row" style="gap: 10px;">
+          <div class="modal-icon-box modal-icon-blue">⚙️</div>
+          <div>
+            <div class="section-heading-lg">Pengaturan Belanja PB</div>
+            <div class="section-subtext">Disimpan otomatis di komputer ini — tidak perlu atur ulang tiap hari</div>
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="closePbSettingsModal()" title="Tutup">✕</button>
+      </div>
+
+      <div class="pb-settings-form">
+        <div class="pb-setting-group">
+          <label class="pb-setting-label" for="pb-set-default-sort">Urutan Default Saat Buka PB</label>
+          <select id="pb-set-default-sort" class="select-input" style="width: 100%;">
+            <option value="DISPLAY_EMPTY_FIRST">🔴 Pajangan Kosong Dulu (Prioritas Cooler, Mie, Rokok)</option>
+            <option value="PARETO_PRIORITY">🏆 Prioritas Omzet (Pareto A→B→C)</option>
+            <option value="MODIS_ROUTE">📍 Jalur Rak (MODIS → Shelf → Urut)</option>
+            <option value="VELOCITY_DESC">⚡ Paling Cepat Laku (Pcs/Hari)</option>
+            <option value="ORDER_DESC">📦 Jumlah Pesan Terbesar (Pcs)</option>
+          </select>
+        </div>
+
+        <div class="pb-settings-grid-3">
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="pb-set-tgt-sf">Target Super Cepat (Hari)</label>
+            <input type="number" id="pb-set-tgt-sf" class="search-input" style="width: 100%;" min="5" max="45" step="1" value="15">
+          </div>
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="pb-set-tgt-fast">Target Cepat (Hari)</label>
+            <input type="number" id="pb-set-tgt-fast" class="search-input" style="width: 100%;" min="4" max="45" step="1" value="12">
+          </div>
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="pb-set-tgt-reg">Target Reguler (Hari)</label>
+            <input type="number" id="pb-set-tgt-reg" class="search-input" style="width: 100%;" min="3" max="45" step="1" value="9">
+          </div>
+        </div>
+
+        <div class="pb-settings-grid-3">
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="pb-set-buf-sf">Buffer Super Cepat (Hari)</label>
+            <input type="number" id="pb-set-buf-sf" class="search-input" style="width: 100%;" min="1" max="14" step="0.5" value="5">
+          </div>
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="pb-set-buf-fast">Buffer Cepat (Hari)</label>
+            <input type="number" id="pb-set-buf-fast" class="search-input" style="width: 100%;" min="1" max="14" step="0.5" value="3">
+          </div>
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="pb-set-buf-reg">Buffer Reguler (Hari)</label>
+            <input type="number" id="pb-set-buf-reg" class="search-input" style="width: 100%;" min="0.5" max="14" step="0.5" value="1.5">
+          </div>
+        </div>
+
+        <label class="filter-checkbox-chip" style="padding: 8px 10px;">
+          <input type="checkbox" id="pb-set-smart-pack">
+          <span>📦 Bulatkan saran pesan ke kelipatan dus/slop secara otomatis (aman anti-kadaluarsa)</span>
+        </label>
+
+        <div style="border-top: 1px dashed #E2E8F0; padding-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span style="font-size: 11px; color: #64748B;">Sumber Data Cadangan:</span>
+          <button class="btn btn-secondary btn-sm" id="btn-pb-fallback" onclick="togglePbSourceFallback()" style="font-size: 11px;">
+            <span id="btn-pb-fallback-label">Gunakan Data Periode Terakhir</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; border-top: 1px solid #F1F5F9; padding-top: 10px;">
+        <button class="btn btn-secondary btn-sm" onclick="closePbSettingsModal()">Batal</button>
+        <button class="btn btn-primary btn-sm" id="btn-save-pb-settings" onclick="savePbSettingsFromModal()">💾 Simpan Pengaturan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PENJELASAN SINGKAT "KENAPA SEGINI?" PER BARANG PB (v3.6.0) -->
+  <div id="pb-reason-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 460px; max-height: 85vh; overflow-y: auto;">
+      <div class="modal-header modal-header-bordered">
+        <div>
+          <div class="section-heading-lg" id="pb-reason-title">Penjelasan Saran Pesan</div>
+          <div class="section-subtext" id="pb-reason-sub">PLU: -</div>
+        </div>
+        <button class="modal-close-btn" onclick="closePbReasonModal()" title="Tutup">✕</button>
+      </div>
+
+      <div id="pb-reason-text" class="pb-reason-callout">
+        Memuat penjelasan...
+      </div>
+
+      <div id="pb-reason-stats" class="pb-reason-stats-grid"></div>
+
+      <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 10px 12px; margin-top: 6px;">
+        <div style="font-size: 11px; font-weight: 700; color: #0F172A; margin-bottom: 6px;">📦 Atur Isi per Dus / Slop Barang Ini (Opsional)</div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <input type="number" id="pb-reason-pack-input" class="search-input" style="width: 110px;" min="0" max="500" placeholder="Otomatis">
+          <span id="pb-reason-pack-hint" style="font-size: 11px; color: #64748B; flex: 1;">Kosongkan atau isi 0 untuk kembali otomatis</span>
+          <button class="btn btn-primary btn-sm" id="btn-save-pb-reason-pack" onclick="savePbReasonPackOverride()">Simpan</button>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="display: flex; justify-content: flex-end; margin-top: 8px;">
+        <button class="btn btn-secondary btn-sm" onclick="closePbReasonModal()">Tutup</button>
       </div>
     </div>
   </div>

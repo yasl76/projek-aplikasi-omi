@@ -124,7 +124,7 @@ def _export_pb_excel_impl(wb, pb_df, metrics, output_path, period_label="Periode
     # 3. Header Tabel
     headers = [
         "No.", "Kode PLU", "Deskripsi Barang", "Departemen", "Kelas", "Jalur Pengadaan", "Sisa Stok",
-        "PKM", "Safety Stock", "Min Stock", "Max Stock", "Terjual", "Rasio Stok/PKM", "DOH (Hari)", "STR (%)", "Harga (Rp)", "Rekomendasi Order (Pcs)",
+        "PKM", "Safety Stock", "Min Stock", "Max Stock", "Terjual", "Rasio Stok/PKM", "DOH (Hari)", "STR (%)", "HPP / Harga (Rp)", "Rekomendasi Order (Pcs)",
         "Est. Biaya (Rp)", "Status & Zona Stok", "Cek Fisik Rak", "Realisasi POS", "Paraf"
     ]
 
@@ -201,8 +201,11 @@ def _export_pb_excel_impl(wb, pb_df, metrics, output_path, period_label="Periode
         c_str.alignment = Alignment(horizontal="right")
         c_str.font = Font(name="Segoe UI", size=9, bold=True, color="047857")
 
-        # Harga
-        ws.cell(row=curr_row, column=16, value=float(r['unit_price'])).number_format = 'Rp #,##0'
+        # Harga Modal / HPP (fallback harga jual)
+        raw_cost = float(r.get('cost_unit', 0.0) or 0.0)
+        raw_hpp = float(r.get('hpp_unit', 0.0) or 0.0)
+        disp_cost = raw_cost if raw_cost > 0 else (raw_hpp if raw_hpp > 0 else float(r['unit_price']))
+        ws.cell(row=curr_row, column=16, value=disp_cost).number_format = 'Rp #,##0'
 
         # Rekomendasi Order
         c_order = ws.cell(row=curr_row, column=17, value=int(r['rekomendasi_order']))

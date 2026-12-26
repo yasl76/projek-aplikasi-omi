@@ -6,13 +6,17 @@ Dipakai oleh main.py (hot-patch loader), src/updater.py, src/api.py, build_exe.p
 import re
 from typing import Tuple
 
-APP_VERSION = "3.5.4"
+APP_VERSION = "3.6.0"
 BASE_RUNTIME_VERSION = "3.4"
 GITHUB_REPO = "yasl76/projek-aplikasi-omi"
 APP_RELEASE_NOTES = (
-    "Perbaikan verifikasi sertifikat HTTPS GitHub (menggabungkan Windows OS CA + bundle certifi) "
-    "agar Cek & Unduh Update dari GitHub berjalan mulus di semua komputer toko Windows, "
-    "beserta seluruh fitur v3.5.3 (Update 1-Klik GitHub Releases, Centang 'Sudah Di-PB', dan Mode Offline)."
+    "Pareto Studio v3.6.0: (1) 5 Mode Sorting PB Fleksibel dengan default Pajangan Kosong Dulu "
+    "yang memprioritaskan rak fast moving (Cooler 3 Pintu, Mie Instan, Rokok, Minuman, Cooler Perishable) "
+    "di atas rumus PB v3.6.0 yang aman (HPP murni, anti-expired, clamp stok minus, smart pack), "
+    "(2) Tampilan Tab Order PB & TTN lebih simpel & ramah staf awam komputer + popover 'Kenapa segini?' "
+    "& Pengaturan Pemilik, (3) Fitur 'Sembunyikan Barang BKL (Sari Roti)' di Tab TTN dengan override 1-klik "
+    "permanen yang tersinkron ke KPI & Ekspor Excel, serta perbaikan buka cepat run.bat "
+    "(melengkapi fitur Centang 'Sudah Di-PB', Mode Offline, dan Update 1-Klik GitHub)."
 )
 
 

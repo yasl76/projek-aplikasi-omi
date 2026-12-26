@@ -334,8 +334,11 @@ def _extract_data(raw_rows, file_path, detected_type=None):
     parsed_items = []
 
     if is_lpp_format and data_start_idx >= 0:
-        lpp_sales_col = 13
-        lpp_stock_col = 21
+        # Deteksi dinamis 10 kolom LPP_QTY berdasarkan baris data aktual (Layout-21 vs Layout-22)
+        lpp_col_map = {
+            'awal': 5, 'in_sup': 7, 'refund': 9, 'in_lain': 11, 'out_sup': 12,
+            'sales': 13, 'out_lain': 14, 'mpp': 15, 'selisih': 17, 'akhir': 21,
+        }
         p_c21, p_c22, p_seen = 0, 0, 0
         for pr in raw_rows[data_start_idx:]:
             if p_seen >= 30:
@@ -347,8 +350,14 @@ def _extract_data(raw_rows, file_path, detected_type=None):
                 if len(pr) > 22 and str(pr[22]).strip() != '':
                     p_c22 += 1
         if p_c21 == 0 and p_c22 > 0:
-            lpp_sales_col = 14
-            lpp_stock_col = 22
+            lpp_col_map = {
+                'awal': 5, 'in_sup': 7, 'refund': 8, 'in_lain': 11, 'out_sup': 13,
+                'sales': 14, 'out_lain': 15, 'mpp': 16, 'selisih': 18, 'akhir': 22,
+            }
+
+        def _lpp_num(r_row, key):
+            c_idx = lpp_col_map[key]
+            return _clean_numeric(r_row[c_idx] if len(r_row) > c_idx else 0.0)
 
         for idx in range(data_start_idx, len(raw_rows)):
             row = raw_rows[idx]
@@ -370,9 +379,15 @@ def _extract_data(raw_rows, file_path, detected_type=None):
             if not name and not plu:
                 continue
 
-            qty_sold = _clean_numeric(row[lpp_sales_col] if len(row) > lpp_sales_col else 0.0)
-            qty_stock = _clean_numeric(row[lpp_stock_col] if len(row) > lpp_stock_col else 0.0)
-            saldo_awal = _clean_numeric(row[5] if len(row) > 5 else 0.0)
+            qty_awal = _lpp_num(row, 'awal')
+            qty_in_sup = _lpp_num(row, 'in_sup')
+            qty_refund = _lpp_num(row, 'refund')
+            qty_in_lain = _lpp_num(row, 'in_lain')
+            qty_out_sup = _lpp_num(row, 'out_sup')
+            qty_sold = _lpp_num(row, 'sales')
+            qty_out_lain = _lpp_num(row, 'out_lain')
+            qty_mpp = _lpp_num(row, 'mpp')
+            qty_stock = _lpp_num(row, 'akhir')
 
             parsed_items.append({
                 'no': no,
@@ -383,7 +398,14 @@ def _extract_data(raw_rows, file_path, detected_type=None):
                 'unit_price': 0.0,
                 'sales_amount': 0.0,
                 'qty_stock': qty_stock,
-                'saldo_awal': saldo_awal,
+                'saldo_awal': qty_awal,
+                'qty_awal': qty_awal,
+                'qty_in_sup': qty_in_sup,
+                'qty_refund': qty_refund,
+                'qty_in_lain': qty_in_lain,
+                'qty_out_sup': qty_out_sup,
+                'qty_out_lain': qty_out_lain,
+                'qty_mpp': qty_mpp,
                 'pkm': 0.0,
             })
     elif is_titan_format and data_start_idx >= 0:

@@ -98,12 +98,20 @@ def save_pb_session(session_info, items_df):
                     _safe_int(r.get('rank_no', 0)),
                     cat_code,
                     cat_label,
+                    _safe_float(r.get('qty_awal', r.get('saldo_awal', 0.0))),
+                    _safe_float(r.get('qty_in_sup', 0.0)),
+                    _safe_float(r.get('qty_refund', 0.0)),
+                    _safe_float(r.get('qty_in_lain', 0.0)),
+                    _safe_float(r.get('qty_out_sup', 0.0)),
+                    _safe_float(r.get('qty_out_lain', 0.0)),
+                    _safe_float(r.get('qty_mpp', 0.0)),
                 ))
             cursor.executemany('''
             INSERT INTO pb_session_items (
                 session_id, no, plu, name, qty_sold, unit_price, sales_amount,
-                qty_stock, pkm, pareto_class, cum_pct, rank_no, category_code, category_label
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                qty_stock, pkm, pareto_class, cum_pct, rank_no, category_code, category_label,
+                qty_awal, qty_in_sup, qty_refund, qty_in_lain, qty_out_sup, qty_out_lain, qty_mpp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', records)
 
         conn.commit()

@@ -16,7 +16,10 @@ let currentPbStockFilter = 'RESTOCK'; // 'RESTOCK' | 'OOS' | 'MENIPIS' | 'OVERLO
 let currentPbClassFilter = 'ALL'; // 'ALL' | 'A' | 'B' | 'C' | 'LPP_ONLY' | 'PARETO_ONLY'
 let currentPbCategory = 'ALL';
 let currentPbModisRack = 'ALL';
-let currentPbSortBy = 'PARETO_PRIORITY';
+let currentPbSortBy = 'DISPLAY_EMPTY_FIRST';
+let pbSortInitialized = false;
+let currentPbSettings = {};
+let pbReasonActivePlu = '';
 let currentPbSearch = '';
 let currentPbIncludeBkl = false;
 let currentPbData = null;
@@ -245,6 +248,27 @@ function normalizePbItem(item) {
   const statusRank = statusRankMap[statusSimple] || 4;
   const prioritySales = Math.max(Number(item.pareto_avg_sales) || 0, Number(item.sales_amount) || 0);
   const effQty = Math.max(Number(item.effective_qty_sold) || 0, Number(item.pareto_avg_qty) || 0, Number(item.qty_sold) || 0);
+  const effDsv = Number(item.effective_dsv) || (effQty > 0 ? effQty / 30.0 : 0);
+  const stkVal = Number(item.qty_stock) || 0;
+  const minDisplay = Math.max(1, Number(item.min_display) || 3);
+  const recOrd = Math.max(0, parseInt(item.rekomendasi_order, 10) || 0);
+  let displayBucket = 5;
+  if (statusSimple === 'Cek LPP') displayBucket = 4;
+  else if (statusSimple === 'Aman' || statusSimple === 'Berlebih') displayBucket = 5;
+  else if (recOrd <= 0) displayBucket = 3;
+  else if (statusSimple === 'Habis' || stkVal <= 0) displayBucket = 0;
+  else if (statusSimple === 'Menipis' && stkVal < minDisplay) displayBucket = 1;
+  else displayBucket = 2;
+
+  const rackFastTier = Number(item.rack_fast_tier) || (racksUpper.length > 0 ? 3 : 4);
+  const rackFastRank = Number(item.rack_fast_rank) || (racksUpper.length > 0 ? 50 : 99);
+  const kodeModisUpper = String(item.kode_modis || (racksUpper[0] || '')).trim().toUpperCase();
+  const hasModisRank = kodeModisUpper ? 0 : 1;
+  const modisShelf = Number(item.modis_shelf) || 9999;
+  const modisUrut = Number(item.modis_urut) || 9999;
+  const unitCost = (Number(item.cost_unit) > 0)
+    ? Number(item.cost_unit)
+    : ((Number(item.hpp_unit) > 0) ? Number(item.hpp_unit) : (Number(item.unit_price) || 0));
 
   return {
     ...item,
@@ -259,9 +283,26 @@ function normalizePbItem(item) {
     _statusRank: statusRank,
     _prioritySales: prioritySales,
     _effQty: effQty,
+    _effDsv: effDsv,
+    _displayBucket: displayBucket,
+    _rackFastTier: rackFastTier,
+    _rackFastRank: rackFastRank,
+    _hasModisRank: hasModisRank,
+    _kodeModisSort: kodeModisUpper,
+    _modisShelf: modisShelf,
+    _modisUrut: modisUrut,
+    _unitCost: unitCost,
     _catCode: String(item.category_code || 'GENERAL').trim().toUpperCase(),
     _searchHaystack: `${nameStr} ${pluKey} ${pluNorm} ${modisLoc} ${modisSearch} ${namaModis} ${divCode} ${divName} ${deptStr}`.toLowerCase(),
   };
+}
+
+function getEffectivePbUnitCost(item) {
+  if (!item) return 0;
+  if (Number(item._unitCost) > 0) return Number(item._unitCost);
+  if (Number(item.cost_unit) > 0) return Number(item.cost_unit);
+  if (Number(item.hpp_unit) > 0) return Number(item.hpp_unit);
+  return Number(item.unit_price) || 0;
 }
 
 function getEffectivePbOrder(item) {
@@ -577,9 +618,157 @@ function onPbModisFilterChange() {
 
 function onPbSortChange() {
   const sel = document.getElementById('pb-sort-select');
-  currentPbSortBy = sel && sel.value ? String(sel.value).trim().toUpperCase() : 'PARETO_PRIORITY';
+  currentPbSortBy = sel && sel.value ? String(sel.value).trim().toUpperCase() : 'DISPLAY_EMPTY_FIRST';
+  pbSortInitialized = true;
   pbCurrentPage = 1;
   applyPbFilters();
+
+  // Ingat otomatis pilihan sorting terakhir di pengaturan lokal
+  if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_pb_settings === 'function') {
+    window.pywebview.api.save_pb_settings({ default_pb_sort: currentPbSortBy }).catch(() => {});
+  }
+}
+
+function togglePbAdvancedDrawer() {
+  const drawer = document.getElementById('pb-advanced-drawer');
+  const caret = document.getElementById('pb-adv-caret');
+  if (!drawer) return;
+  const isOpen = drawer.style.display !== 'none';
+  drawer.style.display = isOpen ? 'none' : 'flex';
+  if (caret) caret.textContent = isOpen ? '▾' : '▴';
+}
+
+function openPbSettingsModal() {
+  const modal = document.getElementById('pb-settings-modal');
+  if (!modal) return;
+  const cfg = currentPbSettings || {};
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = String(v);
+  };
+  setVal('pb-set-default-sort', cfg.default_pb_sort || currentPbSortBy || 'DISPLAY_EMPTY_FIRST');
+  setVal('pb-set-tgt-sf', cfg.target_days_super_fast ?? 15);
+  setVal('pb-set-tgt-fast', cfg.target_days_fast ?? 12);
+  setVal('pb-set-tgt-reg', cfg.target_days_regular ?? 9);
+  setVal('pb-set-buf-sf', cfg.buffer_days_super_fast ?? 5);
+  setVal('pb-set-buf-fast', cfg.buffer_days_fast ?? 3);
+  setVal('pb-set-buf-reg', cfg.buffer_days_regular ?? 1.5);
+  const spCb = document.getElementById('pb-set-smart-pack');
+  if (spCb) spCb.checked = Boolean(cfg.smart_pack_rounding);
+  modal.style.display = 'flex';
+}
+
+function closePbSettingsModal() {
+  const modal = document.getElementById('pb-settings-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function savePbSettingsFromModal() {
+  const getVal = (id, fb) => {
+    const el = document.getElementById(id);
+    return el ? el.value : fb;
+  };
+  const spCb = document.getElementById('pb-set-smart-pack');
+  const payload = {
+    default_pb_sort: String(getVal('pb-set-default-sort', currentPbSortBy) || 'DISPLAY_EMPTY_FIRST').toUpperCase(),
+    target_days_super_fast: Number(getVal('pb-set-tgt-sf', 15)) || 15,
+    target_days_fast: Number(getVal('pb-set-tgt-fast', 12)) || 12,
+    target_days_regular: Number(getVal('pb-set-tgt-reg', 9)) || 9,
+    buffer_days_super_fast: Number(getVal('pb-set-buf-sf', 5)) || 5,
+    buffer_days_fast: Number(getVal('pb-set-buf-fast', 3)) || 3,
+    buffer_days_regular: Number(getVal('pb-set-buf-reg', 1.5)) || 1.5,
+    smart_pack_rounding: Boolean(spCb && spCb.checked),
+  };
+
+  try {
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_pb_settings === 'function') {
+      const res = await window.pywebview.api.save_pb_settings(payload);
+      if (res && res.success) {
+        currentPbSettings = res.settings || payload;
+        currentPbSortBy = currentPbSettings.default_pb_sort || payload.default_pb_sort;
+        pbSortInitialized = true;
+        const sortSel = document.getElementById('pb-sort-select');
+        if (sortSel) sortSel.value = currentPbSortBy;
+        closePbSettingsModal();
+        showToast('Pengaturan PB disimpan! Menghitung ulang...');
+        await loadPbData();
+        return;
+      }
+      showToast((res && res.error) ? res.error : 'Gagal menyimpan pengaturan PB.', true);
+    }
+  } catch (err) {
+    showToast('Error menyimpan pengaturan PB: ' + err, true);
+  }
+}
+
+function openPbReasonModal(pluKey) {
+  const cleanKey = String(pluKey || '').replace(/^'+/, '').trim();
+  const item = pbFullItemsCache.find(it => it._pluKey === cleanKey);
+  if (!item) return;
+  pbReasonActivePlu = cleanKey;
+
+  const modal = document.getElementById('pb-reason-modal');
+  const titleEl = document.getElementById('pb-reason-title');
+  const subEl = document.getElementById('pb-reason-sub');
+  const textEl = document.getElementById('pb-reason-text');
+  const statsEl = document.getElementById('pb-reason-stats');
+  const packInp = document.getElementById('pb-reason-pack-input');
+  const packHint = document.getElementById('pb-reason-pack-hint');
+
+  const effOrder = getEffectivePbOrder(item);
+  const unitCost = getEffectivePbUnitCost(item);
+  const dsvTxt = (Number(item._effDsv) || 0).toFixed(1).replace('.', ',');
+  const hppSrcLabel = (item.hpp_source === 'PARETO_SELL_EST') ? 'Est. Harga Jual (~est)' : 'HPP LPP Murni';
+
+  if (titleEl) titleEl.textContent = item.name || 'Penjelasan Saran Pesan';
+  if (subEl) subEl.textContent = `PLU ${item._pluKey} • Kelas ${item._cls} • ${item.modis_primary_pill || 'Non-MODIS'}`;
+  if (textEl) {
+    textEl.textContent = item.order_reason_text || `Stok sisa ${formatNum(item.qty_stock)} pcs, laku ~${dsvTxt}/hari. Saran pesan ${formatNum(effOrder)} pcs.`;
+  }
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <div class="pb-reason-stat"><span>Stok Saat Ini</span><strong>${formatNum(item.qty_stock)} pcs</strong></div>
+      <div class="pb-reason-stat"><span>Laku Rata-Rata</span><strong>${dsvTxt} pcs/hr</strong></div>
+      <div class="pb-reason-stat"><span>Batas Aman / Target</span><strong>${formatNum(item.min_stock)} / ${formatNum(item.max_stock)} pcs</strong></div>
+      <div class="pb-reason-stat"><span>Basis Harga Modal</span><strong>${formatRp(unitCost)} <small style="color:#64748B;font-weight:500;">(${hppSrcLabel})</small></strong></div>
+    `;
+  }
+  if (packInp) {
+    packInp.value = item.pack_size_override ? String(item.pack_size_override) : '';
+  }
+  if (packHint) {
+    packHint.textContent = item.pack_size > 1
+      ? `Saat ini: ${item.pack_size} pcs/${item.pack_unit || 'dus'} (isi 0 untuk otomatis)`
+      : 'Kosongkan atau isi 0 untuk kembali otomatis';
+  }
+  if (modal) modal.style.display = 'flex';
+}
+
+function closePbReasonModal() {
+  const modal = document.getElementById('pb-reason-modal');
+  if (modal) modal.style.display = 'none';
+  pbReasonActivePlu = '';
+}
+
+async function savePbReasonPackOverride() {
+  if (!pbReasonActivePlu) return;
+  const packInp = document.getElementById('pb-reason-pack-input');
+  const rawVal = packInp ? parseInt(packInp.value, 10) : 0;
+  const packVal = (!isNaN(rawVal) && rawVal > 0) ? rawVal : null;
+  try {
+    if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_pb_sku_rule === 'function') {
+      const res = await window.pywebview.api.save_pb_sku_rule(pbReasonActivePlu, packVal, null, null);
+      if (res && res.success) {
+        closePbReasonModal();
+        showToast(packVal ? `Isi kemasan PLU ${pbReasonActivePlu} disimpan: ${packVal} pcs/dus.` : `Isi kemasan PLU ${pbReasonActivePlu} dikembalikan ke otomatis.`);
+        await loadPbData();
+        return;
+      }
+      showToast((res && res.error) ? res.error : 'Gagal menyimpan isi kemasan.', true);
+    }
+  } catch (err) {
+    showToast('Error menyimpan isi kemasan: ' + err, true);
+  }
 }
 
 function cleanPbRackTitle(rawName) {
@@ -697,6 +886,15 @@ async function loadPbData() {
 
     if (res && res.success) {
       currentPbData = res;
+      if (res.pb_settings && typeof res.pb_settings === 'object') {
+        currentPbSettings = res.pb_settings;
+        if (!pbSortInitialized && res.pb_settings.default_pb_sort) {
+          currentPbSortBy = String(res.pb_settings.default_pb_sort).trim().toUpperCase();
+          pbSortInitialized = true;
+          const sortSel = document.getElementById('pb-sort-select');
+          if (sortSel) sortSel.value = currentPbSortBy;
+        }
+      }
       const rawItems = Array.isArray(res.items) ? res.items : [];
       pbFullItemsCache = rawItems.map(normalizePbItem);
       pbSearchHintsIndex = Array.isArray(res.search_hints_index) ? res.search_hints_index : [];
@@ -825,7 +1023,7 @@ function applyPbFilters() {
       if (it._cls === 'A') cntClassAKritis++;
     } else if (it._statusSimple === 'Berlebih') {
       cntOverload++;
-      totalOverloadCapital += (Number(it.qty_stock) || 0) * (Number(it.unit_price) || 0);
+      totalOverloadCapital += (Number(it.qty_stock) || 0) * getEffectivePbUnitCost(it);
     }
     if (it._sourceOrigin === 'PARETO_ONLY') {
       cntParetoOnly++;
@@ -875,14 +1073,33 @@ function applyPbFilters() {
     return true; // 'ALL'
   });
 
-  // Stage 4: Client-side Sort
-  const sortMode = String(currentPbSortBy || 'PARETO_PRIORITY').trim().toUpperCase();
+  // Stage 4: Client-side Sort (5 Mode Pilihan User — 100% sinkron dengan backend)
+  const sortMode = String(currentPbSortBy || 'DISPLAY_EMPTY_FIRST').trim().toUpperCase();
   filtered.sort((a, b) => {
     if (stkFilter === 'OVERLOAD' || stkFilter === 'BERLEBIH') {
-      const capA = (Number(a.qty_stock) || 0) * (Number(a.unit_price) || 0);
-      const capB = (Number(b.qty_stock) || 0) * (Number(b.unit_price) || 0);
+      const capA = (Number(a.qty_stock) || 0) * getEffectivePbUnitCost(a);
+      const capB = (Number(b.qty_stock) || 0) * getEffectivePbUnitCost(b);
       if (capB !== capA) return capB - capA;
       return (Number(b.doh_days) || 0) - (Number(a.doh_days) || 0);
+    }
+    if (sortMode === 'DISPLAY_EMPTY_FIRST') {
+      if (a._displayBucket !== b._displayBucket) return a._displayBucket - b._displayBucket;
+      if (a._rackFastTier !== b._rackFastTier) return a._rackFastTier - b._rackFastTier;
+      if (a._rackFastRank !== b._rackFastRank) return a._rackFastRank - b._rackFastRank;
+      if (b._effDsv !== a._effDsv) return b._effDsv - a._effDsv;
+      return b._prioritySales - a._prioritySales;
+    }
+    if (sortMode === 'MODIS_ROUTE') {
+      if (a._hasModisRank !== b._hasModisRank) return a._hasModisRank - b._hasModisRank;
+      if (a._kodeModisSort !== b._kodeModisSort) return a._kodeModisSort.localeCompare(b._kodeModisSort);
+      if (a._modisShelf !== b._modisShelf) return a._modisShelf - b._modisShelf;
+      if (a._modisUrut !== b._modisUrut) return a._modisUrut - b._modisUrut;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    }
+    if (sortMode === 'VELOCITY_DESC') {
+      if (b._effDsv !== a._effDsv) return b._effDsv - a._effDsv;
+      if (a._statusRank !== b._statusRank) return a._statusRank - b._statusRank;
+      return b._prioritySales - a._prioritySales;
     }
     if (sortMode === 'URGENCY_SALES') {
       if (a._statusRank !== b._statusRank) return a._statusRank - b._statusRank;
@@ -900,9 +1117,11 @@ function applyPbFilters() {
     if (sortMode === 'ORDER_DESC') {
       const ordDiff = getEffectivePbOrder(b) - getEffectivePbOrder(a);
       if (ordDiff !== 0) return ordDiff;
+      const costDiff = (getEffectivePbOrder(b) * getEffectivePbUnitCost(b)) - (getEffectivePbOrder(a) * getEffectivePbUnitCost(a));
+      if (costDiff !== 0) return costDiff;
       return b._prioritySales - a._prioritySales;
     }
-    // Default PARETO_PRIORITY: Kelas A->B->C -> Urgensi (Habis->Menipis->Cek LPP->Aman->Berlebih) -> Omset Pareto DESC -> Qty DESC
+    // PARETO_PRIORITY: Kelas A->B->C -> Urgensi (Habis->Menipis->Cek LPP->Aman->Berlebih) -> Omset Pareto DESC -> Qty DESC
     if (a._classRank !== b._classRank) return a._classRank - b._classRank;
     if (a._statusRank !== b._statusRank) return a._statusRank - b._statusRank;
     const urgDiff = (Number(a.urgency_rank) || 3) - (Number(b.urgency_rank) || 3);
@@ -1220,8 +1439,9 @@ function renderPbTablePage() {
     const hasOverride = Object.prototype.hasOwnProperty.call(pbOrderOverrides, pluKey);
     const isChecked = isPbItemChecked(item);
     const effectiveOrder = getEffectivePbOrder(item);
-    const unitPrice = Number(item.unit_price) || 0;
-    const effectiveCost = effectiveOrder * unitPrice;
+    const unitCost = getEffectivePbUnitCost(item);
+    const effectiveCost = effectiveOrder * unitCost;
+    const hppTag = (item.hpp_source === 'PARETO_SELL_EST') ? ' <span style="color:#94A3B8;">(~est)</span>' : '';
 
     const rowBgStyle = hasOverride ? ' style="background-color: #EFF6FF;"' : '';
     const rowClsAttr = isChecked ? ' class="pb-row-checked"' : '';
@@ -1234,16 +1454,19 @@ function renderPbTablePage() {
     const modisCellHtml = buildPbModisCellHtml(item);
 
     const originTagHtml = item._sourceOrigin === 'LPP_ONLY'
-      ? '<span class="badge" style="background: #F0F9FF; color: #0369A1; border: 1px solid #BAE6FD; font-size: 9px; padding: 1px 5px;" title="Produk baru / non-Pareto (hanya ada di LPP)">LPP Only</span>'
+      ? '<span class="badge" style="background: #F0F9FF; color: #0369A1; border: 1px solid #BAE6FD; font-size: 9px; padding: 1px 5px;" title="Barang baru (hanya ada di LPP)">Baru</span>'
       : '';
     const effDsv = Number(item.effective_dsv) || 0;
     const dsvTxt = effDsv > 0 ? effDsv.toFixed(1).replace('.', ',') : '0';
     let fastQtyTagHtml = '';
     if (effDsv >= 3.0) {
-      fastQtyTagHtml = `<span class="badge" style="background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; font-size: 9px; padding: 1px 5px; white-space: nowrap;" title="Super Fast by Qty (${dsvTxt} pcs/hr) — Safety Stock 5 hari, Target 15 hari">🔥 Super Fast</span>`;
+      fastQtyTagHtml = `<span class="badge" style="background: #EEF2FF; color: #4338CA; border: 1px solid #C7D2FE; font-size: 9px; padding: 1px 5px; white-space: nowrap;" title="Sangat cepat laku (${dsvTxt} pcs/hari)">🔥 Super Cepat</span>`;
     } else if (effDsv >= 1.0) {
-      fastQtyTagHtml = `<span class="badge" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 9px; padding: 1px 5px; white-space: nowrap;" title="Fast Moving by Qty (${dsvTxt} pcs/hr) — Safety Stock & Min Stock dinaikkan otomatis">⚡ Fast Qty</span>`;
+      fastQtyTagHtml = `<span class="badge" style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 9px; padding: 1px 5px; white-space: nowrap;" title="Cepat laku (${dsvTxt} pcs/hari)">⚡ Cepat Laku</span>`;
     }
+    const physCheckTagHtml = (Boolean(item.needs_physical_check) || stockNum < 0)
+      ? '<span class="badge" style="background: #FEF3C7; color: #B45309; border: 1px solid #FDE68A; font-size: 9px; padding: 1px 5px; white-space: nowrap;" title="Stok di komputer minus — cek fisik di rak &amp; cek apakah BPB sudah diinput (order dihitung dari stok 0)">⚠️ Cek Fisik/BPB</span>'
+      : '';
     const bklTagHtml = item.is_bkl
       ? `<span class="badge" style="background: #FFF7ED; color: #C2410C; border: 1px solid #FED7AA; font-size: 9px; padding: 1px 5px;" title="Barang BKL Supplier Langsung (non-DC Indogrosir)">🚚 BKL${item.bkl_brand ? ' · ' + escapePbHtml(item.bkl_brand) : ''}</span>`
       : '';
@@ -1252,15 +1475,23 @@ function renderPbTablePage() {
     const maxNum = Number(item.max_stock) || 0;
     const dohNum = Number(item.doh_days);
     const dohTxt = (isFinite(dohNum) && dohNum < 900) ? `${dohNum.toFixed(1)} hr` : '>90 hr';
-    const stockTooltip = `Safety Stock: ${formatNum(ssNum)} | Min: ${formatNum(minNum)} | Max: ${formatNum(maxNum)} | Est. Habis: ${dohTxt}`;
+    const stockTooltip = `Batas Aman: ${formatNum(ssNum)} | Min: ${formatNum(minNum)} | Target: ${formatNum(maxNum)} | Cukup ±${dohTxt}`;
     const packHintHtml = formatPbPackHint(effectiveOrder, item.pack_size, item.pack_unit);
 
-    // Performa Jual column: Pareto multi-month performance + actual LPP MTD
+    // Kecepatan Jual column (bahasa sehari-hari: Laku ~X/hr + Omset/bln)
     const pAvgSales = Number(item.pareto_avg_sales) || 0;
     const pAvgQty = Number(item.pareto_avg_qty) || 0;
     const lppSold = Number(item.lpp_qty_sold ?? item.qty_sold) || 0;
     let perfHtml = '';
-    if (pAvgSales > 0 || pAvgQty > 0) {
+    if (effDsv > 0) {
+      const subPerf = (pAvgSales > 0)
+        ? `${formatCompactRp(pAvgSales)}/bln • LPP: <strong>${formatNum(lppSold)}</strong>`
+        : `Terjual LPP: <strong>${formatNum(lppSold)} pcs</strong>`;
+      perfHtml = `
+        <div style="font-weight: 700; color: #0F172A; font-size: 12px;">Laku ~${dsvTxt}/hr</div>
+        <div style="font-size: 10px; color: #64748B;">${subPerf}</div>
+      `;
+    } else if (pAvgSales > 0 || pAvgQty > 0) {
       perfHtml = `
         <div style="font-weight: 700; color: #0F172A; font-size: 12px;">${formatCompactRp(pAvgSales)}/bln</div>
         <div style="font-size: 10px; color: #64748B;">Avg ${formatNum(Math.round(pAvgQty))} • LPP: <strong>${formatNum(lppSold)}</strong></div>
@@ -1274,8 +1505,8 @@ function renderPbTablePage() {
 
     const lostDaily = Number(item.est_lost_sales_daily) || 0;
     const subCostNote = (item._statusSimple === 'Habis' && lostDaily > 0)
-      ? `Est. Biaya: ${formatRp(effectiveCost)} • <span style="color: #DC2626;">Lost ~${formatCompactRp(lostDaily)}/hr</span>`
-      : `Est. Biaya: ${formatRp(effectiveCost)}`;
+      ? `Modal: ${formatRp(effectiveCost)}${hppTag} • <span style="color: #DC2626;">Potensi rugi ~${formatCompactRp(lostDaily)}/hr</span>`
+      : `Modal: ${formatRp(effectiveCost)}${hppTag}`;
 
     html += `
       <tr id="pb-row-${safePluAttr}"${rowClsAttr}${rowBgStyle}>
@@ -1290,6 +1521,7 @@ function renderPbTablePage() {
           <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
             <span style="font-weight: 600; color: #0F172A;">${escapePbHtml(item.name)}</span>
             ${statusBadgeHtml}
+            ${physCheckTagHtml}
             ${fastQtyTagHtml}
             ${bklTagHtml}
             ${originTagHtml}
@@ -1302,17 +1534,20 @@ function renderPbTablePage() {
         <td class="num" title="${escapePbHtml(stockTooltip)}">${formatNum(item.pkm)}</td>
         <td class="num">${perfHtml}</td>
         <td class="num">
-          <input
-            type="number"
-            min="0"
-            step="1"
-            class="search-input"
-            id="pb-order-${safePluAttr}"
-            value="${effectiveOrder}"
-            style="width: 82px; text-align: right; padding: 4px 8px; font-weight: 700; color: #0F172A; ${hasOverride ? 'background: #EFF6FF; border-color: #3B82F6;' : ''}"
-            onchange="onPbOrderOverrideChange('${safePluJs}', this.value)"
-            oninput="onPbOrderOverrideChange('${safePluJs}', this.value)"
-          >
+          <div style="display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end;">
+            <input
+              type="number"
+              min="0"
+              step="1"
+              class="search-input"
+              id="pb-order-${safePluAttr}"
+              value="${effectiveOrder}"
+              style="width: 74px; text-align: right; padding: 4px 7px; font-weight: 700; color: #0F172A; ${hasOverride ? 'background: #EFF6FF; border-color: #3B82F6;' : ''}"
+              onchange="onPbOrderOverrideChange('${safePluJs}', this.value)"
+              oninput="onPbOrderOverrideChange('${safePluJs}', this.value)"
+            >
+            <button type="button" class="pb-reason-btn" onclick="openPbReasonModal('${safePluJs}')" title="Kenapa disarankan pesan segini?">?</button>
+          </div>
           <div id="pb-pack-${safePluAttr}" style="font-size: 10px; color: #64748B; margin-top: 2px; min-height: 12px; white-space: nowrap;">${packHintHtml}</div>
         </td>
       </tr>
@@ -1359,13 +1594,14 @@ function onPbOrderOverrideChange(plu, rawValue) {
 
   const matched = pbFullItemsCache.find(it => it._pluKey === pluKey);
   if (matched) {
-    const unitPrice = Number(matched.unit_price) || 0;
+    const unitCost = getEffectivePbUnitCost(matched);
+    const hppTag = (matched.hpp_source === 'PARETO_SELL_EST') ? ' <span style="color:#94A3B8;">(~est)</span>' : '';
     const costEl = document.getElementById(`pb-cost-${safePluAttr}`);
     if (costEl) {
       const lostDaily = Number(matched.est_lost_sales_daily) || 0;
       costEl.innerHTML = (matched._statusSimple === 'Habis' && lostDaily > 0)
-        ? `Est. Biaya: ${formatRp(parsed * unitPrice)} • <span style="color: #DC2626;">Lost ~${formatCompactRp(lostDaily)}/hr</span>`
-        : `Est. Biaya: ${formatRp(parsed * unitPrice)}`;
+        ? `Modal: ${formatRp(parsed * unitCost)}${hppTag} • <span style="color: #DC2626;">Potensi rugi ~${formatCompactRp(lostDaily)}/hr</span>`
+        : `Modal: ${formatRp(parsed * unitCost)}${hppTag}`;
     }
     const packEl = document.getElementById(`pb-pack-${safePluAttr}`);
     if (packEl) {
@@ -1384,19 +1620,19 @@ function recalculatePbFooterBudget() {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const qty = getEffectivePbOrder(it);
-    const price = Number(it.unit_price) || 0;
+    const unitCost = getEffectivePbUnitCost(it);
     totalUnits += qty;
-    totalBudget += (qty * price);
+    totalBudget += (qty * unitCost);
   }
 
   const fBudg = document.getElementById('pb-footer-budget');
-  if (fBudg) fBudg.textContent = `Total Estimasi: ${formatRp(totalBudget)}`;
+  if (fBudg) fBudg.textContent = `Total Est. Modal: ${formatRp(totalBudget)}`;
 
   const kpiBudget = document.getElementById('pb-kpi-budget');
   if (kpiBudget) kpiBudget.textContent = formatRp(totalBudget);
 
   const kpiUnits = document.getElementById('pb-kpi-units');
-  if (kpiUnits) kpiUnits.textContent = `${formatNum(totalUnits)} Unit Fisik Order`;
+  if (kpiUnits) kpiUnits.textContent = `${formatNum(totalUnits)} Pcs Disarankan Pesan`;
 }
 
 /**
@@ -1451,3 +1687,24 @@ async function exportPbExcelFile() {
 }
 
 const exportPbToExcel = exportPbExcelFile;
+
+document.addEventListener('DOMContentLoaded', () => {
+  const settingsModal = document.getElementById('pb-settings-modal');
+  if (settingsModal) {
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) closePbSettingsModal();
+    });
+  }
+  const reasonModal = document.getElementById('pb-reason-modal');
+  if (reasonModal) {
+    reasonModal.addEventListener('click', (e) => {
+      if (e.target === reasonModal) closePbReasonModal();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (settingsModal && settingsModal.style.display === 'flex') closePbSettingsModal();
+      if (reasonModal && reasonModal.style.display === 'flex') closePbReasonModal();
+    }
+  });
+});

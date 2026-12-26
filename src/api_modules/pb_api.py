@@ -40,12 +40,16 @@ from src.database import (
     get_pareto_multi_period_lookup,
     get_pb_checked_items as db_get_pb_checked_items,
     get_pb_session_items,
+    get_pb_settings as db_get_pb_settings,
+    get_pb_sku_rules_map as db_get_pb_sku_rules_map,
     get_period_items,
     get_ycg_modis_plus,
     normalize_plu,
     reset_pb_checked_items as db_reset_pb_checked_items,
     save_lpp_snapshot,
     save_pb_session,
+    save_pb_settings as db_save_pb_settings,
+    save_pb_sku_rule as db_save_pb_sku_rule,
     save_ttn_stock_records_batch,
     set_pb_checked_item as db_set_pb_checked_item,
 )
@@ -583,11 +587,15 @@ class PbApiMixin:
                 use_daily = False
 
         is_lpp_divisi_basis = False
+        # Sinkronkan lpp_map dengan snapshot_id milik sesi aktif (jika ada), fallback ke latest_lpp sebagai cache HPP
+        session_snap_id = active_session.get('snapshot_id') if (use_daily and active_session) else None
+        target_lpp_snap_id = session_snap_id or (latest_lpp['id'] if latest_lpp else None)
         lpp_map = (
-            _resolve_api("get_lpp_snapshot_items_map", get_lpp_snapshot_items_map)(latest_lpp['id'])
-            if latest_lpp
+            _resolve_api("get_lpp_snapshot_items_map", get_lpp_snapshot_items_map)(target_lpp_snap_id)
+            if target_lpp_snap_id
             else {}
         )
+        is_hpp_from_cache = bool(target_lpp_snap_id and not session_snap_id)
         modis_map = _resolve_api("get_modis_placements_map", get_modis_placements_map)()
         ycg_modis_plus = _resolve_api("get_ycg_modis_plus", get_ycg_modis_plus)()
         custom_map = _resolve_api("get_custom_product_categories_map", get_custom_product_categories_map)()
@@ -595,6 +603,26 @@ class PbApiMixin:
             "get_pareto_multi_period_lookup",
             get_pareto_multi_period_lookup,
         )()
+
+        def _resolve_hpp_unit(lpp_item, fallback_sell_price):
+            if lpp_item:
+                q_ak = _safe_float(lpp_item.get('qty_akhir', 0.0), 0.0)
+                r_ak = _safe_float(lpp_item.get('rp_akhir', 0.0), 0.0)
+                if q_ak > 0 and r_ak > 0:
+                    return round(r_ak / q_ak, 2), ('LPP_CACHE' if is_hpp_from_cache else 'LPP_AKHIR')
+                q_sl = _safe_float(lpp_item.get('qty_sales', 0.0), 0.0)
+                r_sl = _safe_float(lpp_item.get('rp_sales_hpp', 0.0), 0.0)
+                if q_sl > 0 and r_sl > 0:
+                    return round(r_sl / q_sl, 2), ('LPP_CACHE' if is_hpp_from_cache else 'LPP_SALES_HPP')
+                q_in = _safe_float(lpp_item.get('qty_in_sup', 0.0), 0.0)
+                r_in = _safe_float(lpp_item.get('rp_in_sup', 0.0), 0.0)
+                if q_in > 0 and r_in > 0:
+                    return round(r_in / q_in, 2), ('LPP_CACHE' if is_hpp_from_cache else 'LPP_IN_SUP')
+                q_aw = _safe_float(lpp_item.get('qty_awal', 0.0), 0.0)
+                r_aw = _safe_float(lpp_item.get('rp_awal', 0.0), 0.0)
+                if q_aw > 0 and r_aw > 0:
+                    return round(r_aw / q_aw, 2), ('LPP_CACHE' if is_hpp_from_cache else 'LPP_AWAL')
+            return float(fallback_sell_price or 0.0), 'PARETO_SELL_EST'
 
         report_date = None
         selected_period_id = None
@@ -698,11 +726,15 @@ class PbApiMixin:
                 pareto_avg_qty = 0.0
                 pareto_avg_sales = 0.0
                 pareto_active_months = 0
+                weighted_dsv = 0.0
+                is_outlier_spike = False
 
                 if hist:
                     pareto_avg_qty = float(hist.get('avg_monthly_qty', 0.0) or 0.0)
                     pareto_avg_sales = float(hist.get('avg_monthly_sales', 0.0) or 0.0)
                     pareto_active_months = int(hist.get('active_months', 0) or 0)
+                    weighted_dsv = float(hist.get('weighted_dsv', 0.0) or 0.0)
+                    is_outlier_spike = bool(hist.get('is_outlier_spike', False))
                     if pkm_val <= 0 and float(hist.get('pkm', 0.0) or 0.0) > 0:
                         pkm_val = float(hist['pkm'])
                     if unit_price <= 0 and float(hist.get('unit_price', 0.0) or 0.0) > 0:
@@ -717,6 +749,9 @@ class PbApiMixin:
 
                 if unit_price <= 0 and qty_sold > 0 and sales_amount > 0:
                     unit_price = round(sales_amount / qty_sold, 2)
+
+                hpp_unit_val, hpp_src_val = _resolve_hpp_unit(lpp_it, unit_price)
+                primary_modis = rack_entries[0] if rack_entries else None
 
                 source_origin = ('PARETO_LPP' if hist else 'LPP_ONLY') if is_daily_session else 'DIRECT'
                 itype = classify_item_type(p_raw, n_str, divisi_code=div_code, modis_racks=rack_codes)
@@ -754,16 +789,24 @@ class PbApiMixin:
                 rec['name'] = n_str
                 rec['pkm'] = pkm_val
                 rec['unit_price'] = unit_price
+                rec['hpp_unit'] = hpp_unit_val
+                rec['hpp_source'] = hpp_src_val
                 rec['qty_sold'] = qty_sold
                 rec['sales_amount'] = sales_amount
                 rec['pareto_class'] = pareto_class
                 rec['pareto_avg_qty'] = pareto_avg_qty
                 rec['pareto_avg_sales'] = pareto_avg_sales
                 rec['pareto_active_months'] = pareto_active_months
+                rec['weighted_dsv'] = weighted_dsv
+                rec['is_outlier_spike'] = is_outlier_spike
                 rec['source_origin'] = source_origin
                 rec['divisi_code'] = div_code
                 rec['divisi_name'] = div_name
                 rec['modis_racks'] = rack_codes
+                rec['kode_modis'] = primary_modis['kode_modis'] if primary_modis else ''
+                rec['nama_modis'] = primary_modis.get('nama_modis', '') if primary_modis else ''
+                rec['modis_shelf'] = int(primary_modis.get('shelfing', 9999) or 9999) if primary_modis else 9999
+                rec['modis_urut'] = int(primary_modis.get('urut', 9999) or 9999) if primary_modis else 9999
                 rec['modis_search_text'] = _build_modis_search_text(rack_entries)
                 rec['item_type'] = itype
                 rec['is_bkl'] = is_bkl_flag
@@ -818,6 +861,9 @@ class PbApiMixin:
                     modis_racks=rack_codes,
                     custom_map=custom_map,
                 )
+                primary_modis_po = rack_entries[0] if rack_entries else None
+                u_price_po = float(p_it.get('unit_price', 0.0) or 0.0)
+                hpp_po, hpp_src_po = _resolve_hpp_unit(lpp_map.get(p_norm), u_price_po)
                 enriched_records.append({
                     'no': len(enriched_records) + 1,
                     'plu': p_raw,
@@ -825,16 +871,24 @@ class PbApiMixin:
                     'qty_stock': 0.0,
                     'pkm': float(p_it.get('pkm', 0.0) or 0.0),
                     'qty_sold': 0.0,
-                    'unit_price': float(p_it.get('unit_price', 0.0) or 0.0),
+                    'unit_price': u_price_po,
+                    'hpp_unit': hpp_po,
+                    'hpp_source': hpp_src_po,
                     'sales_amount': float(p_it.get('avg_monthly_sales', 0.0) or 0.0),
                     'pareto_class': str(p_it.get('pareto_class', 'C') or 'C'),
                     'pareto_avg_qty': float(p_it.get('avg_monthly_qty', 0.0) or 0.0),
                     'pareto_avg_sales': float(p_it.get('avg_monthly_sales', 0.0) or 0.0),
                     'pareto_active_months': int(p_it.get('active_months', 0) or 0),
+                    'weighted_dsv': float(p_it.get('weighted_dsv', 0.0) or 0.0),
+                    'is_outlier_spike': bool(p_it.get('is_outlier_spike', False)),
                     'source_origin': 'PARETO_ONLY',
                     'divisi_code': '',
                     'divisi_name': '',
                     'modis_racks': rack_codes,
+                    'kode_modis': primary_modis_po['kode_modis'] if primary_modis_po else '',
+                    'nama_modis': primary_modis_po.get('nama_modis', '') if primary_modis_po else '',
+                    'modis_shelf': int(primary_modis_po.get('shelfing', 9999) or 9999) if primary_modis_po else 9999,
+                    'modis_urut': int(primary_modis_po.get('urut', 9999) or 9999) if primary_modis_po else 9999,
                     'modis_search_text': _build_modis_search_text(rack_entries),
                     'item_type': 'REGULER',
                     'is_bkl': is_bkl_po,
@@ -930,6 +984,8 @@ class PbApiMixin:
                     session_key = "period:latest"
 
             checked_items = _resolve_api("db_get_pb_checked_items", db_get_pb_checked_items)(session_key)
+            pb_settings = _resolve_api("db_get_pb_settings", db_get_pb_settings)()
+            sku_rules_map = _resolve_api("db_get_pb_sku_rules_map", db_get_pb_sku_rules_map)()
 
             if df.empty:
                 return {
@@ -955,6 +1011,7 @@ class PbApiMixin:
                     "session_info": session_info,
                     "session_key": session_key,
                     "checked_items": checked_items,
+                    "pb_settings": pb_settings,
                     "lpp_snapshot": latest_lpp,
                     "modis_racks": modis_summary.get('racks', []),
                     "store_name": store_name,
@@ -974,6 +1031,8 @@ class PbApiMixin:
                 sort_by=sort_by or 'PARETO_PRIORITY',
                 source_filter=source_filter or 'ALL',
                 include_bkl=bool(include_bkl),
+                pb_settings=pb_settings,
+                sku_rules_map=sku_rules_map,
             )
 
             rack_filter = str(modis_rack or 'ALL').strip().upper()
@@ -1042,6 +1101,10 @@ class PbApiMixin:
                         "kode_modis": primary_kode,
                         "rack_short": primary_short,
                         "nama_modis": primary_nama_modis,
+                        "modis_shelf": int(ordered_entries[0].get('shelfing', 9999) or 9999) if ordered_entries else 9999,
+                        "modis_urut": int(ordered_entries[0].get('urut', 9999) or 9999) if ordered_entries else 9999,
+                        "rack_fast_tier": int(r.get('rack_fast_tier', 4) or 4),
+                        "rack_fast_rank": int(r.get('rack_fast_rank', 99) or 99),
                         "modis_racks": item_rack_codes,
                         "modis_location": modis_location_str,
                         "modis_locations": loc_labels,
@@ -1051,6 +1114,7 @@ class PbApiMixin:
                         "modis_search_text": modis_search_text,
                         "qty_stock": float(r.get('qty_stock', 0)),
                         "pkm": float(r.get('pkm', 0)),
+                        "min_display": int(r.get('min_display', 3) or 3),
                         "safety_stock": int(r.get('safety_stock', 1)),
                         "min_stock": int(r.get('min_stock', 3)),
                         "max_stock": int(r.get('max_stock', 10)),
@@ -1063,6 +1127,11 @@ class PbApiMixin:
                         "target_days": float(r.get('target_days', 9.0)),
                         "pack_size": int(r.get('pack_size', 1)),
                         "pack_unit": str(r.get('pack_unit', 'pcs')),
+                        "pack_size_override": (int(r.get('pack_size_override')) if (r.get('pack_size_override') is not None and not pd.isna(r.get('pack_size_override'))) else None),
+                        "needs_physical_check": bool(r.get('needs_physical_check', False)),
+                        "is_outlier_spike": bool(r.get('is_outlier_spike', False)),
+                        "is_cross_month_oos": bool(r.get('is_cross_month_oos', False)),
+                        "order_reason_text": str(r.get('order_reason_text', '')),
                         "is_bkl": bool(r.get('is_bkl', False)),
                         "bkl_brand": str(r.get('bkl_brand', '')),
                         "qty_sold": float(r.get('qty_sold', 0)),
@@ -1077,6 +1146,9 @@ class PbApiMixin:
                         "doh_days": round(float(r.get('doh_days', 0)), 1),
                         "str_pct": round(float(r.get('str_pct', 0)), 1),
                         "unit_price": float(r.get('unit_price', 0)),
+                        "hpp_unit": float(r.get('hpp_unit', r.get('unit_price', 0))),
+                        "hpp_source": str(r.get('hpp_source', 'PARETO_SELL_EST')),
+                        "cost_unit": float(r.get('cost_unit', r.get('unit_price', 0))),
                         "sales_amount": float(r.get('sales_amount', 0)),
                         "rekomendasi_order": int(r.get('rekomendasi_order', 0)),
                         "estimasi_biaya": float(r.get('estimasi_biaya', 0)),
@@ -1141,6 +1213,7 @@ class PbApiMixin:
                 "session_info": session_info,
                 "session_key": session_key,
                 "checked_items": checked_items,
+                "pb_settings": pb_settings,
                 "lpp_snapshot": latest_lpp,
                 "modis_racks": modis_summary.get('racks', []),
                 "store_name": store_name,
@@ -1234,6 +1307,44 @@ class PbApiMixin:
                 "deleted_count": 0,
             }
 
+    def get_pb_settings(self):
+        """Mengembalikan seluruh pengaturan PB & TTN pemilik toko yang tersimpan di SQLite."""
+        try:
+            settings = _resolve_api("db_get_pb_settings", db_get_pb_settings)()
+            return {"success": True, "settings": settings}
+        except Exception as e:
+            return {"success": False, "error": str(e), "settings": {}}
+
+    def save_pb_settings(self, settings_dict=None):
+        """Menyimpan pengaturan PB & TTN pemilik toko (mode urut default, target hari, smart pack, dll.)."""
+        try:
+            if not isinstance(settings_dict, dict):
+                return {"success": False, "error": "Format pengaturan tidak valid."}
+            updated = _resolve_api("db_save_pb_settings", db_save_pb_settings)(settings_dict)
+            return {"success": True, "settings": updated}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def save_pb_sku_rule(self, plu, pack_size_override=None, min_display_override=None, max_display_override=None):
+        """Menyimpan override aturan per PLU (isi per dus / min-max pajangan) ke pb_sku_rules."""
+        try:
+            plu_clean = clean_plu_raw(plu)
+            ok = _resolve_api("db_save_pb_sku_rule", db_save_pb_sku_rule)(
+                plu_clean,
+                pack_size_override=pack_size_override,
+                min_display_override=min_display_override,
+                max_display_override=max_display_override,
+            )
+            if not ok:
+                return {"success": False, "error": "PLU tidak valid."}
+            return {
+                "success": True,
+                "plu": plu_clean,
+                "pack_size_override": pack_size_override,
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
     def export_pb_excel(
         self,
         period_id=None,
@@ -1273,6 +1384,8 @@ class PbApiMixin:
                 return {"success": False, "error": "Data periode kosong."}
 
             calc_pb_fn = _resolve_api("calculate_pb_recommendations", calculate_pb_recommendations)
+            pb_settings = _resolve_api("db_get_pb_settings", db_get_pb_settings)()
+            sku_rules_map = _resolve_api("db_get_pb_sku_rules_map", db_get_pb_sku_rules_map)()
             pb_df, metrics = calc_pb_fn(
                 df,
                 category_tab=category_tab or 'ALL',
@@ -1286,6 +1399,8 @@ class PbApiMixin:
                 sort_by=sort_by or 'PARETO_PRIORITY',
                 source_filter=source_filter or 'ALL',
                 include_bkl=bool(include_bkl),
+                pb_settings=pb_settings,
+                sku_rules_map=sku_rules_map,
             )
             if not is_daily and order_overrides and isinstance(order_overrides, dict):
                 override_norms = {normalize_plu(k) for k in order_overrides.keys() if k}

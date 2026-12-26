@@ -804,7 +804,8 @@ def get_pareto_multi_period_lookup():
             query = """
             SELECT i.period_id, i.plu, i.name, i.unit_price, i.pareto_class,
                    i.qty_sold, i.sales_amount, i.pkm, i.qty_stock, i.category_code,
-                   COALESCE(p.days_span, 30) AS days_span
+                   COALESCE(p.days_span, 30) AS days_span,
+                   p.period_start, p.period_end, p.year, p.month_no
             FROM items i
             JOIN periods p ON i.period_id = p.id
             WHERE COALESCE(p.period_type, 'MONTHLY_FULL') = 'MONTHLY_FULL'
@@ -818,7 +819,8 @@ def get_pareto_multi_period_lookup():
             query = """
             SELECT i.period_id, i.plu, i.name, i.unit_price, i.pareto_class,
                    i.qty_sold, i.sales_amount, i.pkm, i.qty_stock, i.category_code,
-                   COALESCE(p.days_span, 30) AS days_span
+                   COALESCE(p.days_span, 30) AS days_span,
+                   p.period_start, p.period_end, p.year, p.month_no
             FROM items i
             JOIN periods p ON i.period_id = p.id
             ORDER BY p.year DESC, p.month_no DESC, p.id DESC
@@ -845,7 +847,11 @@ def get_pareto_multi_period_lookup():
             cls_val = 'C'
         cat_code = _safe_str(r['category_code'], '')
         pid = int(r['period_id']) if r['period_id'] is not None else 0
-        p_days = max(1, int(_safe_float(r['days_span'], 30.0)))
+        # Gunakan jumlah hari kalender nyata (mis. Jul=31, Ags=31, Jun=30) jika period_start/end tersedia
+        calc_days = _compute_period_days_span(
+            r['period_start'], r['period_end'], r['year'], r['month_no']
+        )
+        p_days = max(1, int(calc_days or _safe_float(r['days_span'], 30.0)))
 
         entry = by_norm.get(p_norm)
         if entry is None:
@@ -862,6 +868,7 @@ def get_pareto_multi_period_lookup():
                 'total_qty': 0.0,
                 'total_sales': 0.0,
                 'period_days': {},
+                'period_records': [],  # urut dari periode terbaru -> terlama
                 'period_ids': set(),
                 'active_period_ids': set(),
                 'category_code': cat_code,
@@ -886,6 +893,7 @@ def get_pareto_multi_period_lookup():
         if pid:
             entry['period_ids'].add(pid)
             entry['period_days'][pid] = p_days
+            entry['period_records'].append((pid, max(0.0, qty_sold), p_days))
             if qty_sold > 0 or sales_amt > 0:
                 entry['active_period_ids'].add(pid)
 
@@ -901,6 +909,37 @@ def get_pareto_multi_period_lookup():
         avg_qty = round(entry['total_qty'] / denom_months, 2)
         avg_sales = round(entry['total_sales'] / denom_months, 2)
 
+        # Weighted DSV (50% / 30% / 20% pada 3 bulan terbaru) + Deteksi Lonjakan Borongan (Outlier)
+        recs = entry['period_records']
+        dsv_series = [(q / max(d, 1)) for _, q, d in recs]
+        if len(dsv_series) == 1:
+            weighted_dsv = dsv_series[0]
+        elif len(dsv_series) == 2:
+            weighted_dsv = (0.60 * dsv_series[0]) + (0.40 * dsv_series[1])
+        elif len(dsv_series) >= 3:
+            weighted_dsv = (0.50 * dsv_series[0]) + (0.30 * dsv_series[1]) + (0.20 * dsv_series[2])
+        else:
+            weighted_dsv = avg_qty / 30.0
+
+        sorted_dsvs = sorted(dsv_series)
+        n_d = len(sorted_dsvs)
+        if n_d == 0:
+            median_dsv = 0.0
+        elif n_d % 2 == 1:
+            median_dsv = sorted_dsvs[n_d // 2]
+        else:
+            median_dsv = 0.5 * (sorted_dsvs[n_d // 2 - 1] + sorted_dsvs[n_d // 2])
+
+        is_outlier_spike = False
+        spike_ratio = 1.0
+        if len(recs) >= 3 and median_dsv > 0:
+            newest_qty = recs[0][1]
+            newest_dsv = dsv_series[0]
+            spike_ratio = newest_dsv / median_dsv
+            if spike_ratio > 2.5 and newest_qty >= 20.0:
+                is_outlier_spike = True
+                weighted_dsv = min(weighted_dsv, median_dsv * 1.5)
+
         final_info = {
             'plu': entry['plu_raw'],
             'plu_raw': entry['plu_raw'],
@@ -913,6 +952,10 @@ def get_pareto_multi_period_lookup():
             'sales_amount': entry['latest_sales_amount'],
             'avg_monthly_qty': avg_qty,
             'avg_monthly_sales': avg_sales,
+            'weighted_dsv': round(weighted_dsv, 4),
+            'median_dsv': round(median_dsv, 4),
+            'is_outlier_spike': is_outlier_spike,
+            'spike_ratio': round(spike_ratio, 2),
             'total_pareto_qty': round(entry['total_qty'], 2),
             'total_pareto_sales': round(entry['total_sales'], 2),
             'active_months': active_months,

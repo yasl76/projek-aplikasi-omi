@@ -8,9 +8,11 @@ import pandas as pd
 from src.category_engine import (
     NOT_YCG_SQL_CONDITION,
     classify_item_type,
+    get_ttn_bkl_supplier,
     guess_ttn_jenis_barang,
 )
-from src.db.categories import get_ttn_jenis_map
+from src.db.categories import get_ttn_bkl_override_map, get_ttn_jenis_map
+from src.db.pb_settings import get_pb_settings
 from src.db.connection import (
     _call_get_connection,
     _call_init_db,
@@ -245,11 +247,37 @@ def get_ttn_available_dates():
         conn.close()
 
 
+def _resolve_ttn_bkl_info(plu_raw: str, plu_norm: str, name_str: str, override_map: Dict[str, int]) -> Dict[str, Any]:
+    """
+    Menentukan status BKL khusus barang TTN (prioritas: override manual 1-klik -> deteksi otomatis Sari Roti).
+    """
+    auto_supplier = get_ttn_bkl_supplier(plu_raw, name_str)
+    if plu_norm in override_map:
+        is_bkl = bool(override_map[plu_norm] == 1)
+        return {
+            'is_ttn_bkl': is_bkl,
+            'ttn_bkl_supplier': (auto_supplier or 'Manual BKL') if is_bkl else '',
+            'ttn_bkl_source': 'CUSTOM',
+        }
+    if auto_supplier:
+        return {
+            'is_ttn_bkl': True,
+            'ttn_bkl_supplier': auto_supplier,
+            'ttn_bkl_source': 'AUTO',
+        }
+    return {
+        'is_ttn_bkl': False,
+        'ttn_bkl_supplier': '',
+        'ttn_bkl_source': 'NONE',
+    }
+
+
 def get_ttn_stock_items(report_date=None, status_filter='ALL', search_query='', order_by='sales_desc'):
     """Queries TTN stock records for a specific date (or latest date if None)."""
     _call_init_db()
     ycg_modis_plus = _resolve_facade('get_ycg_modis_plus', get_ycg_modis_plus)()
     ttn_jenis_map = _resolve_facade('get_ttn_jenis_map', get_ttn_jenis_map)()
+    ttn_bkl_map = _resolve_facade('get_ttn_bkl_override_map', get_ttn_bkl_override_map)()
     conn = _call_get_connection()
     try:
         cursor = conn.cursor()
@@ -316,6 +344,7 @@ def get_ttn_stock_items(report_date=None, status_filter='ALL', search_query='', 
             effective_oos = status_meta['is_oos'] or (db_status == 'OOS')
             saved_jenis = ttn_jenis_map.get(p_norm, '')
             jenis_val = saved_jenis if saved_jenis else guess_ttn_jenis_barang(n_str)
+            bkl_info = _resolve_ttn_bkl_info(p_raw, p_norm, n_str, ttn_bkl_map)
             results.append({
                 'id': r['id'],
                 'report_date': r['report_date'],
@@ -338,6 +367,9 @@ def get_ttn_stock_items(report_date=None, status_filter='ALL', search_query='', 
                 'divisi_code': d_code,
                 'ttn_jenis': jenis_val,
                 'is_ttn_jenis_custom': bool(saved_jenis),
+                'is_ttn_bkl': bkl_info['is_ttn_bkl'],
+                'ttn_bkl_supplier': bkl_info['ttn_bkl_supplier'],
+                'ttn_bkl_source': bkl_info['ttn_bkl_source'],
             })
         return results
     finally:
@@ -525,16 +557,19 @@ def get_ttn_stock_tracking_data(
     status_filter: str = 'ALL',
     search_query: str = '',
     period_id: Optional[int] = None,
+    hide_bkl: bool = False,
 ) -> Dict[str, Any]:
     """
     Retrieves aggregated TTN stock tracking data for frontend API bridge.
     Joins plu_norm against custom_product_categories.ttn_jenis (fallback guess_ttn_jenis_barang),
-    modis_placements, and ttn_stock_history; excludes YCG (incl. YCGFO02026), NON_RITEL,
-    and regular 074xxxx false positives.
+    is_ttn_bkl (override 1-klik + deteksi otomatis Sari Roti), modis_placements, and ttn_stock_history;
+    excludes YCG (incl. YCGFO02026), NON_RITEL, and regular 074xxxx false positives.
     """
     _call_init_db()
     ycg_modis_plus = _resolve_facade('get_ycg_modis_plus', get_ycg_modis_plus)()
     ttn_jenis_map = _resolve_facade('get_ttn_jenis_map', get_ttn_jenis_map)()
+    ttn_bkl_map = _resolve_facade('get_ttn_bkl_override_map', get_ttn_bkl_override_map)()
+    pb_cfg = _resolve_facade('get_pb_settings', get_pb_settings)()
     modis_map = _resolve_facade('get_modis_placements_map', get_modis_placements_map)()
     conn = _call_get_connection()
     try:
@@ -551,10 +586,12 @@ def get_ttn_stock_tracking_data(
                 'kpi': {
                     'total_sku': 0, 'in_stock_sku': 0, 'oos_sku': 0,
                     'deficit_sku': 0, 'oos_rate_pct': 0.0, 'total_sales': 0.0,
-                    'total_qty_sold': 0.0, 'total_stock_qty': 0.0,
+                    'total_qty_sold': 0.0, 'total_stock_qty': 0.0, 'ttn_bkl_sku': 0,
                 },
                 'dates': [],
                 'selected_date': None,
+                'ttn_bkl_count': 0,
+                'ttn_hide_bkl_default': bool(pb_cfg.get('ttn_hide_bkl_default', True)),
                 'items': [],
             }
 
@@ -621,6 +658,7 @@ def get_ttn_stock_tracking_data(
         tot_sales = 0.0
         tot_qty = 0.0
         tot_stock = 0.0
+        ttn_bkl_count = 0
         items = []
 
         for r in all_date_rows:
@@ -630,6 +668,12 @@ def get_ttn_stock_tracking_data(
             d_code = str(r[10] or '').strip()
             if not _is_valid_ttn_row(p_raw, n_str, d_code, ycg_modis_plus):
                 continue
+
+            bkl_info = _resolve_ttn_bkl_info(p_raw, p_norm, n_str, ttn_bkl_map)
+            if bkl_info['is_ttn_bkl']:
+                ttn_bkl_count += 1
+                if hide_bkl:
+                    continue
 
             stk_val = float(r[2] or 0.0)
             sold_val = float(r[3] or 0.0)
@@ -683,6 +727,9 @@ def get_ttn_stock_tracking_data(
                 'divisi_code': d_code,
                 'ttn_jenis': jenis_val,
                 'is_ttn_jenis_custom': bool(saved_jenis),
+                'is_ttn_bkl': bkl_info['is_ttn_bkl'],
+                'ttn_bkl_supplier': bkl_info['ttn_bkl_supplier'],
+                'ttn_bkl_source': bkl_info['ttn_bkl_source'],
                 'modis_locations': [m['location_label'] for m in rack_entries],
                 'history': hist_map.get(p_norm, []),
             })
@@ -699,9 +746,12 @@ def get_ttn_stock_tracking_data(
                 'total_sales': tot_sales,
                 'total_qty_sold': tot_qty,
                 'total_stock_qty': tot_stock,
+                'ttn_bkl_sku': ttn_bkl_count,
             },
             'dates': available_dates,
             'selected_date': target_date,
+            'ttn_bkl_count': ttn_bkl_count,
+            'ttn_hide_bkl_default': bool(pb_cfg.get('ttn_hide_bkl_default', True)),
             'items': items,
         }
     finally:

@@ -130,10 +130,12 @@ def get_db_path():
 BASE_DIR = _get_base_dir()
 DB_PATH: Optional[str] = None
 DB_PATH = get_db_path()
+_INITIALIZED_DB_PATHS = set()
 
 
 def set_db_path(path=None):
     global DB_PATH
+    _INITIALIZED_DB_PATHS.clear()
     if path:
         os.environ['PARETO_DB_PATH'] = path
     else:
@@ -219,7 +221,13 @@ def get_connection():
 
 
 def _call_init_db():
-    return _resolve_facade('init_db', init_db)()
+    init_fn = _resolve_facade('init_db', init_db)
+    if init_fn is init_db:
+        db_file = _resolve_facade('get_db_path', get_db_path)()
+        abs_db = os.path.abspath(db_file)
+        if abs_db in _INITIALIZED_DB_PATHS and os.path.exists(abs_db) and os.path.getsize(abs_db) > 0:
+            return None
+    return init_fn()
 
 
 def _call_get_connection():
@@ -622,6 +630,12 @@ def init_db():
             cursor.execute("ALTER TABLE pb_session_items ADD COLUMN category_code TEXT DEFAULT 'GENERAL'")
         if 'category_label' not in pb_item_cols:
             cursor.execute("ALTER TABLE pb_session_items ADD COLUMN category_label TEXT DEFAULT 'Perlengkapan Lainnya / ATK'")
+        for extra_qty_col in (
+            'qty_awal', 'qty_in_sup', 'qty_refund', 'qty_in_lain',
+            'qty_out_sup', 'qty_out_lain', 'qty_mpp',
+        ):
+            if extra_qty_col not in pb_item_cols:
+                cursor.execute(f"ALTER TABLE pb_session_items ADD COLUMN {extra_qty_col} REAL DEFAULT 0.0")
 
         # Tabel v3.5.2: Checklist "Sudah Di-PB" terisolasi per session_key
         cursor.execute('''
@@ -636,6 +650,25 @@ def init_db():
         )
         ''')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_pb_checked_session ON pb_checked_items(session_key)')
+
+        # Tabel v3.6.0: Pengaturan Pemilik Toko (pb_settings) & Override per PLU (pb_sku_rules)
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS pb_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        ''')
+        cursor.execute('''
+        CREATE TABLE IF NOT EXISTS pb_sku_rules (
+            plu_norm TEXT PRIMARY KEY,
+            plu_raw TEXT DEFAULT '',
+            pack_size_override INTEGER DEFAULT NULL,
+            min_display_override INTEGER DEFAULT NULL,
+            max_display_override INTEGER DEFAULT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        ''')
 
         # Hapus tabel legacy weekly_stock_* (digantikan oleh lpp_snapshots & lpp_snapshot_items)
         cursor.execute('DROP TABLE IF EXISTS weekly_stock_items')
@@ -757,6 +790,8 @@ def init_db():
             cursor.execute("ALTER TABLE custom_product_categories ADD COLUMN plu_norm TEXT DEFAULT ''")
         if 'ttn_jenis' not in custom_cat_cols:
             cursor.execute("ALTER TABLE custom_product_categories ADD COLUMN ttn_jenis TEXT DEFAULT ''")
+        if 'is_ttn_bkl' not in custom_cat_cols:
+            cursor.execute("ALTER TABLE custom_product_categories ADD COLUMN is_ttn_bkl INTEGER DEFAULT NULL")
         cursor.execute(
             "UPDATE custom_product_categories SET plu_norm = NORM_PLU(plu) WHERE plu_norm IS NULL OR plu_norm = ''"
         )
@@ -983,5 +1018,6 @@ def init_db():
             pass
 
         conn.commit()
+        _INITIALIZED_DB_PATHS.add(os.path.abspath(db_file))
     finally:
         conn.close()

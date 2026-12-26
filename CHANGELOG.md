@@ -4,6 +4,45 @@ Semua perubahan penting pada proyek **Pareto Studio** didokumentasikan di file i
 
 ---
 
+## [3.6.0] — 2026-12-26
+
+Pembaruan besar untuk kenyamanan staf toko harian: **5 Mode Sorting PB Fleksibel** dengan prioritas rak fast-moving di atas **1 rumus PB v3.6.0 yang aman**, **penyederhanaan antarmuka Tab Order PB & TTN** agar mudah dipakai pengguna awam komputer, **fitur Sembunyikan Barang BKL (Sari Roti) di Tab TTN**, serta **perbaikan bug buka cepat `run.bat`**.
+
+### Ditambahkan (Fitur Baru)
+- **5 Mode Sorting PB Fleksibel (`src/pb/recommender.py`, `src/category_engine.py`, `frontend/js/pb.js`):**
+  - Mode default baru: **`🔴 Urut: Pajangan Kosong Dulu` (`DISPLAY_EMPTY_FIRST`)** yang mengutamakan barang habis/hampir kosong pada **rak fast-moving hasil bedah data toko**:
+    - *Tier 1 (Ultra Fast):* Cooler Beverage 3 Pintu (`CLB03TP02240`), Mie & Instant Food (`IFD01DO01501`), Rak Rokok (`R07600002`), Minuman Rak (`BEV01O01498`), Cooler Perishable (`RCP01O02241`).
+    - *Tier 2 (Fast Moving):* Snack & Biskuit, Meja Kasir, Basic Food, Sarapan/Kopi, Permen/Coklat, Tisu/Paper.
+    - Barang mati (`Pesan: 0`) otomatis diletakkan di bawah barang aktif yang perlu dipesan.
+  - 4 mode sorting lain yang bisa diganti 1 klik (pilihan terakhir otomatis diingat di SQLite, angka saran pesan tetap 100% konsisten, dan Ekspor Excel PB ikut urutan aktif): **`🏆 Prioritas Omzet (A→B→C)`**, **`📍 Jalur Rak (MODIS → Shelf)`**, **`⚡ Paling Cepat Laku (Pcs/Hr)`**, dan **`📦 Jumlah Pesan Terbesar`**.
+- **Pengaturan Pemilik PB & Penjelasan "Kenapa Segini?" (`src/db/pb_settings.py`, `frontend/index.html`, `frontend/js/pb.js`):**
+  - Menambahkan tabel SQLite baru `pb_settings` & `pb_sku_rules` beserta modal **`⚙️ Pengaturan`** (atur urutan default, target hari, buffer aman, saklar pembulatan dus otomatis, dan sumber data bulanan cadangan).
+  - Menambahkan tombol **`?`** di sebelah kolom `Pesan (Pcs)` setiap barang untuk membuka kartu penjelasan 1–2 kalimat bahasa sehari-hari plus input cepat **Isi per Dus/Slop manual** per barang (`pack_size_override`).
+- **Fitur "Sembunyikan Barang BKL" di Tab TTN (`src/category_engine.py`, `src/db/categories.py`, `src/db/ttn.py`, `src/api_modules/ttn_api.py`, `frontend/js/ttn.js`):**
+  - Deteksi otomatis BKL khusus TTN difokuskan **hanya pada Sari Roti** (kiriman rutin tiap Jumat), sedangkan barang TTN manual lain (Greenfields, Galon, Buah, Telur, dll.) tetap tampil sebagai Non-BKL.
+  - Dilengkapi **override manual 1-klik per barang (`🚚 BKL` ↔ `+ BKL`)** yang tersimpan permanen di `custom_product_categories.is_ttn_bkl`.
+  - Checkbox **`🙈 Sembunyikan BKL`** + tombol cepat **`✓ Pilih Habis`** & **`↺ Bersihkan`** tersinkron penuh ke 4 kartu KPI, pill status, checkbox Pilih Semua, dan **Ekspor Excel TTN** agar barang BKL tidak pernah bocor ke rekap belanja Non-BKL.
+- **Suite Pengujian v3.6.0 (`tests/test_v360_pb_sorting_simple_ui_ttn_bkl.py`):**
+  - 14 pengujian otomatis mencakup 5 mode sorting, prioritas rak fast-moving, proteksi anti-expired & clamp stok minus, HPP murni, outlier & Habis Lintas Bulan, LPP_QTY 10-kolom, `pb_settings` & `pb_sku_rules`, `waitForBridge` Node VM, cache `init_db`, serta TTN BKL Sari Roti & ekspor Excel.
+
+### Diubah (Rumus PB v3.6.0 & Tampilan Lebih Simpel)
+- **Rumus PB v3.6.0 yang Lebih Aman (`src/pb/stock_health.py`, `src/pb/recommender.py`, `src/pb/exporter.py`, `src/db/periods.py`):**
+  - **Estimasi Modal Berbasis HPP Murni (`hpp_unit`):** Mengambil HPP asli dari LPP (`LPP_AKHIR → LPP_SALES_HPP → LPP_IN_SUP → LPP_AWAL → cache LPP`), bukan harga jual (hanya fallback `~est` jika HPP LPP belum ada).
+  - **Proteksi Anti-Expired:** Barang mudah basi (`RCP01O02241`, `FRESH_BAKERY`, `GROSIR_74`) dibatasi keras maksimal **7 hari jual**, dan barang lambat tidak dipaksa naik ke `max_display`.
+  - **Clamp Stok Minus:** Stok negatif di LPP dihitung sebagai `0` agar tidak menggandakan saran order, disertai badge kuning **`⚠️ Cek Fisik/BPB`**.
+  - **Weighted DSV (`50/30/20`), `days_span` Kalender Nyata, Proteksi Lonjakan Borongan (>2.5× median), & Habis Lintas Bulan.**
+  - **Parser `LPP_QTY` 10-Kolom Dinamis (`src/parsers/pareto_parser.py` & `src/db/pb_sessions.py`):** Mendeteksi Layout-21 vs Layout-22 otomatis dan menyimpan seluruh kolom qty ke `pb_session_items` (tetap steril dari `lpp_snapshots`).
+- **Tampilan Lebih Simpel di Tab Order PB & Tab TTN (`frontend/index.html`, `frontend/css/views.css`):**
+  - Banner sumber data diringkas menjadi 1 baris tipis; toolbar Order PB dirapikan menjadi **2 baris bersih** dengan filter lanjutan (Kelas A/B/C, Barang Baru, Belum di LPP, Sertakan BKL Indogrosir, Reset Centang) terlipat rapi di tombol **`🎛️ Filter ▾`**.
+  - Bahasa di layar staf dibuat lebih akrab sehari-hari (`Habis`, `Perlu Pesan`, `Laku ~X/hr`, `Modal`) sambil mempertahankan 100% kontrak 9 kolom `#pb-table`, 12 kolom `#ttn-table`, dan 0 CDN offline-first.
+
+### Diperbaiki
+- **Race Condition Startup `run.bat` (`frontend/js/utils.js`):** `waitForBridge()` kini memastikan method API (`get_periods`) benar-benar sudah terpasang di `window.pywebview.api` sebelum memuat data, mencegah layar kosong saat dibuka via `run.bat`.
+- **Kecepatan Startup & Pindah Tab (`src/db/connection.py`):** Menambahkan cache inisialisasi skema per path DB pada `_call_init_db()` (otomatis dibersihkan saat `set_db_path()` dipanggil) sehingga waktu buka awal jauh lebih cepat.
+- **Sinkronisasi Snapshot PB & 2 Bug Lama (`src/api_modules/pb_api.py`, `src/pb/recommender.py`):** Menyelaraskan lookup LPP dengan `active_session['snapshot_id']`, memperbaiki klasifikasi `FAST_MOVING_50` pada Kelas C lambat, serta memperbaiki parameter default `min_str`.
+
+---
+
 ## [3.5.4] — 2026-12-10
 
 Perbaikan koneksi HTTPS saat mengecek & mengunduh update dari GitHub Releases di komputer toko Windows.

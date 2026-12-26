@@ -313,8 +313,8 @@ class TestInstallerAndUploadFixes(unittest.TestCase):
         # Harus diperkaya menjadi Kelas A dan harga Rp 15.000
         self.assertEqual(item["pareto_class"], "A")
         self.assertEqual(item["unit_price"], 15000.0)
-        # v3.5.1 Dual-Axis 15-day target (100 pcs / 31 hr Jan = 3.226/hr -> ceil(48.39)=49) - stk 2 = 47
-        self.assertEqual(item["rekomendasi_order"], 47)
+        # v3.6.0 Anti-Expired Perishable Cap (max 7 hari untuk Roti/Fresh): 100 pcs / 31 hr = 3.226/hr -> ceil(22.58)=23 - stk 2 = 21
+        self.assertEqual(item["rekomendasi_order"], 21)
 
 if __name__ == '__main__':
     unittest.main()

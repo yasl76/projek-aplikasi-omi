@@ -27,6 +27,7 @@ from src.database import (
     get_ycg_modis_plus,
     normalize_plu,
     save_ttn_stock_records_batch,
+    set_ttn_bkl_override as db_set_ttn_bkl_override,
 )
 from src.parser import (
     detect_report_type,
@@ -183,15 +184,20 @@ class TtnApiMixin:
         except Exception as se:
             return {"success": False, "error": f"Gagal menyimpan data TTN ke database: {str(se)}"}
 
-    def get_ttn_stock_tracking(self, report_date=None, status_filter='ALL', search_query='', period_id=None):
+    def get_ttn_stock_tracking(self, report_date=None, status_filter='ALL', search_query='', period_id=None, hide_bkl=False):
         """
         Mengembalikan ringkasan KPI portofolio stok TTN dan daftar barang TTN
-        beserta PKM, Jenis Barang (10 opsi), dan riwayat ketersediaan per tanggal.
+        beserta PKM, Jenis Barang (10 opsi), status BKL TTN (Sari Roti / override 1-klik), dan riwayat ketersediaan.
         """
         try:
             r_date = str(report_date).strip() if (report_date and str(report_date).strip() not in ('', 'ALL', 'null', 'undefined')) else None
             s_filter = str(status_filter or 'ALL').upper().strip()
             s_query = str(search_query or '').strip()
+            hide_bkl_bool = (
+                hide_bkl.strip().lower() in ('1', 'true', 'yes', 'on')
+                if isinstance(hide_bkl, str)
+                else bool(hide_bkl)
+            )
             if len(s_query) > 10000:
                 return {
                     "success": False,
@@ -211,6 +217,7 @@ class TtnApiMixin:
                 status_filter=s_filter,
                 search_query=s_query,
                 period_id=pid,
+                hide_bkl=hide_bkl_bool,
             )
             plu_map, name_map = _resolve_api("get_latest_items_lookup", get_latest_items_lookup)()
             if data.get('success') and data.get('items') and (plu_map or name_map):
@@ -234,12 +241,38 @@ class TtnApiMixin:
                 "items": [],
             }
 
-    def export_ttn_stock_excel(self, report_date=None, save_path=None, selected_plus=None):
+    def set_ttn_bkl_override(self, plu, is_bkl, name=''):
+        """Menyimpan override manual status BKL khusus barang TTN (1-klik permanen di SQLite)."""
+        try:
+            plu_clean = clean_plu_raw(plu)
+            ok = _resolve_api("db_set_ttn_bkl_override", db_set_ttn_bkl_override)(plu_clean, is_bkl, name=name)
+            if not ok:
+                return {"success": False, "error": "PLU barang TTN tidak valid."}
+            is_bkl_bool = (
+                is_bkl.strip().lower() in ('1', 'true', 'yes', 'y', 'bkl')
+                if isinstance(is_bkl, str)
+                else (None if is_bkl is None else bool(is_bkl))
+            )
+            return {
+                "success": True,
+                "plu": plu_clean,
+                "is_ttn_bkl": is_bkl_bool,
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def export_ttn_stock_excel(self, report_date=None, save_path=None, selected_plus=None, hide_bkl=False):
         """
         Mengekspor tabel pelacakan & belanja barang TTN ke berkas Microsoft Excel (.xlsx).
         Jika selected_plus diberikan, hanya mengekspor baris yang tercentang beserta
         Sisa Stok, Terjual, PKM, Jenis Barang, dan kolom isian kosong.
+        Jika hide_bkl=True, barang BKL TTN otomatis dikecualikan dari ekspor & KPI.
         """
+        hide_bkl_bool = (
+            hide_bkl.strip().lower() in ('1', 'true', 'yes', 'on')
+            if isinstance(hide_bkl, str)
+            else bool(hide_bkl)
+        )
         if selected_plus is not None:
             parsed_sel = selected_plus
             if isinstance(parsed_sel, str):
@@ -264,11 +297,13 @@ class TtnApiMixin:
             wanted_raw = None
             wanted_norm = None
 
-        data = self.get_ttn_stock_tracking(report_date=report_date)
+        data = self.get_ttn_stock_tracking(report_date=report_date, hide_bkl=hide_bkl_bool)
         if not data.get('success'):
             return {"success": False, "error": data.get('error', 'Gagal memuat data TTN.')}
 
         items = data.get('items', [])
+        if hide_bkl_bool:
+            items = [it for it in items if not bool(it.get('is_ttn_bkl', False))]
         if wanted_raw is not None:
             items = [
                 it for it in items
@@ -324,9 +359,10 @@ class TtnApiMixin:
                     bottom=Side(style='medium', color='CBD5E1'),
                 )
 
+                filter_note = "  |  Filter: Barang BKL Disembunyikan" if hide_bkl_bool else ""
                 ws["A1"] = "LAPORAN PELACAKAN STOK BARANG TTN & BELANJA (TITAN / GROSIR 74)"
                 ws["A1"].font = title_font
-                ws["A2"] = f"Tanggal Laporan: {selected_date}  |  Item Diekspor: {len(items)} SKU  |  Sistem Analisa Pareto Toko OMI"
+                ws["A2"] = f"Tanggal Laporan: {selected_date}  |  Item Diekspor: {len(items)} SKU{filter_note}  |  Sistem Analisa Pareto Toko OMI"
                 ws["A2"].font = sub_font
 
                 kpi_cards = [
