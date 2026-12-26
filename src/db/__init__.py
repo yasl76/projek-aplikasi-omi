@@ -16,6 +16,7 @@ from src.db.categories import (
 from src.db.pb_settings import (
     DEFAULT_PB_SETTINGS,
     VALID_PB_SORT_MODES,
+    VALID_TTN_SORT_MODES,
     get_pb_settings,
     get_pb_sku_rules_map,
     save_pb_settings,
@@ -99,6 +100,7 @@ from src.db.ttn import (
     save_ttn_stock_record,
     save_ttn_stock_records_batch,
     save_ttn_stock_snapshot,
+    sort_ttn_items,
 )
 
 __all__ = [
@@ -139,6 +141,7 @@ __all__ = [
     # pb_settings
     'DEFAULT_PB_SETTINGS',
     'VALID_PB_SORT_MODES',
+    'VALID_TTN_SORT_MODES',
     'get_pb_settings',
     'save_pb_settings',
     'get_pb_sku_rules_map',
@@ -194,4 +197,5 @@ __all__ = [
     'get_ttn_items_history_map',
     'get_ttn_kpi_summary',
     'get_ttn_stock_tracking_data',
+    'sort_ttn_items',
 ]

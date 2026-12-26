@@ -28,6 +28,7 @@ from src.database import (
     normalize_plu,
     save_ttn_stock_records_batch,
     set_ttn_bkl_override as db_set_ttn_bkl_override,
+    sort_ttn_items,
 )
 from src.parser import (
     detect_report_type,
@@ -261,12 +262,13 @@ class TtnApiMixin:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def export_ttn_stock_excel(self, report_date=None, save_path=None, selected_plus=None, hide_bkl=False):
+    def export_ttn_stock_excel(self, report_date=None, save_path=None, selected_plus=None, hide_bkl=False, sort_by=None):
         """
         Mengekspor tabel pelacakan & belanja barang TTN ke berkas Microsoft Excel (.xlsx).
         Jika selected_plus diberikan, hanya mengekspor baris yang tercentang beserta
         Sisa Stok, Terjual, PKM, Jenis Barang, dan kolom isian kosong.
         Jika hide_bkl=True, barang BKL TTN otomatis dikecualikan dari ekspor & KPI.
+        Urutan baris mengikuti parameter sort_by (atau ttn_default_sort jika kosong).
         """
         hide_bkl_bool = (
             hide_bkl.strip().lower() in ('1', 'true', 'yes', 'on')
@@ -314,6 +316,10 @@ class TtnApiMixin:
         if not items:
             return {"success": False, "error": "Tidak ada data barang TTN untuk diekspor."}
 
+        low_thresh = int(data.get('ttn_low_stock_threshold', 3) or 3)
+        effective_sort = str(sort_by or data.get('ttn_default_sort') or 'STATUS_URGENCY').strip().upper()
+        items = _resolve_api("sort_ttn_items", sort_ttn_items)(items, sort_by=effective_sort, low_thresh=low_thresh)
+
         selected_date = data.get('selected_date') or report_date or 'Snapshot'
         default_filename = f"Laporan_Stok_TTN_{str(selected_date).replace('-', '')}.xlsx"
         target_file, err_resp = self._resolve_save_file_path(save_path, default_filename)
@@ -343,6 +349,8 @@ class TtnApiMixin:
                 kpi_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
                 oos_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
                 oos_font = Font(name="Calibri", size=10, bold=True, color="DC2626")
+                low_fill = PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid")
+                low_font = Font(name="Calibri", size=10, bold=True, color="B45309")
                 avail_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
                 avail_font = Font(name="Calibri", size=10, bold=True, color="16A34A")
 
@@ -367,9 +375,9 @@ class TtnApiMixin:
 
                 kpi_cards = [
                     ("TOTAL SKU TTN", f"{kpi.get('total_sku', len(items)):,} SKU"),
-                    ("STOK TERSEDIA", f"{kpi.get('in_stock_sku', 0):,} SKU"),
+                    ("STOK TERSEDIA", f"{kpi.get('safe_stock_sku', kpi.get('in_stock_sku', 0)):,} SKU"),
                     ("STOK HABIS (OOS)", f"{kpi.get('oos_sku', 0):,} SKU"),
-                    ("TINGKAT OOS", f"{kpi.get('oos_rate_pct', 0.0):.1f}%"),
+                    ("STOK MENIPIS", f"{kpi.get('low_stock_sku', 0):,} SKU"),
                     ("TOTAL OMSET TTN", f"Rp {kpi.get('total_sales', 0.0):,.0f}"),
                 ]
                 for c_idx, (card_label, card_val) in enumerate(kpi_cards, 1):
@@ -401,8 +409,10 @@ class TtnApiMixin:
                 row_start = 8
                 for idx, it in enumerate(items):
                     cur_row = row_start + idx
-                    is_oos = bool(it.get('is_oos', False)) or float(it.get('qty_stock', 0.0) or 0.0) <= 0
-                    status_label = "HABIS (OOS)" if is_oos else "TERSEDIA"
+                    stk_f = float(it.get('qty_stock', 0.0) or 0.0)
+                    is_oos = bool(it.get('is_oos', False)) or stk_f <= 0
+                    is_low = (not is_oos) and (bool(it.get('is_low_stock', False)) or stk_f <= low_thresh)
+                    status_label = "HABIS (OOS)" if is_oos else ("MENIPIS" if is_low else "TERSEDIA")
                     jenis_barang = str(it.get('ttn_jenis') or it.get('category_label') or guess_ttn_jenis_barang(it.get('name', '')))
 
                     ws.cell(row=cur_row, column=1, value=idx + 1).alignment = Alignment(horizontal="center")
@@ -416,6 +426,9 @@ class TtnApiMixin:
                     if is_oos:
                         st_cell.fill = oos_fill
                         st_cell.font = oos_font
+                    elif is_low:
+                        st_cell.fill = low_fill
+                        st_cell.font = low_font
                     else:
                         st_cell.fill = avail_fill
                         st_cell.font = avail_font

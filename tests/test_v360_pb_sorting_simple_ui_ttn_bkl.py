@@ -432,8 +432,8 @@ def test_10_simplified_ui_dom_contracts_and_zero_cdn():
     for opt_val in ("DISPLAY_EMPTY_FIRST", "PARETO_PRIORITY", "MODIS_ROUTE", "VELOCITY_DESC", "ORDER_DESC"):
         assert f'value="{opt_val}"' in html
 
-    # Versi 3.6.0 & BASE_RUNTIME_VERSION tetap 3.4
-    assert version_mod.APP_VERSION == "3.6.0"
+    # Versi >= 3.6.0 & BASE_RUNTIME_VERSION tetap 3.4
+    assert version_mod.parse_version_tuple(version_mod.APP_VERSION) >= (3, 6, 0)
     assert version_mod.BASE_RUNTIME_VERSION == "3.4"
 
 

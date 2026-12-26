@@ -23,6 +23,20 @@ VALID_PB_SORT_MODES = {
     'URGENCY_SALES',
 }
 
+VALID_TTN_SORT_MODES = {
+    'STATUS_URGENCY',
+    'SALES_DESC',
+    'SALES_ASC',
+    'STOCK_ASC',
+    'STOCK_DESC',
+    'SOLD_DESC',
+    'SOLD_ASC',
+    'JENIS_ASC',
+    'PARETO_ASC',
+    'NAME_ASC',
+    'NAME_DESC',
+}
+
 DEFAULT_PB_SETTINGS: Dict[str, Any] = {
     'default_pb_sort': 'DISPLAY_EMPTY_FIRST',
     'target_days_super_fast': 15.0,
@@ -33,6 +47,8 @@ DEFAULT_PB_SETTINGS: Dict[str, Any] = {
     'buffer_days_regular': 1.5,
     'smart_pack_rounding': False,
     'ttn_hide_bkl_default': True,
+    'ttn_low_stock_threshold': 3,
+    'ttn_default_sort': 'STATUS_URGENCY',
 }
 
 
@@ -40,11 +56,17 @@ def _coerce_setting_value(key: str, raw_val: Any) -> Any:
     if key == 'default_pb_sort':
         s = str(raw_val or 'DISPLAY_EMPTY_FIRST').strip().upper()
         return s if s in VALID_PB_SORT_MODES else 'DISPLAY_EMPTY_FIRST'
+    if key == 'ttn_default_sort':
+        s = str(raw_val or 'STATUS_URGENCY').strip().upper()
+        return s if s in VALID_TTN_SORT_MODES else 'STATUS_URGENCY'
     if key in ('smart_pack_rounding', 'ttn_hide_bkl_default'):
         if isinstance(raw_val, bool):
             return raw_val
         s = str(raw_val or '').strip().lower()
         return s in ('1', 'true', 'yes', 'on')
+    if key == 'ttn_low_stock_threshold':
+        iv = _safe_int(raw_val, int(DEFAULT_PB_SETTINGS[key]))
+        return max(1, min(50, iv))
     if key in (
         'target_days_super_fast', 'target_days_fast', 'target_days_regular',
         'buffer_days_super_fast', 'buffer_days_fast', 'buffer_days_regular',

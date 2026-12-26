@@ -9,13 +9,31 @@
  */
 
 let currentTtnDate = null;
-let currentTtnStatusFilter = 'ALL'; // 'ALL', 'AVAILABLE', 'OOS'
+let currentTtnStatusFilter = 'ALL'; // 'ALL', 'AVAILABLE', 'MENIPIS', 'OOS'
 let currentTtnSearchQuery = '';
 let currentTtnHideBkl = false;
 let ttnHideBklInitialized = false;
+let currentTtnLowThreshold = 3;
+let ttnLowThresholdInitialized = false;
+let currentTtnSortBy = 'STATUS_URGENCY';
+let ttnSortInitialized = false;
 let cachedTtnData = null;
 let ttnSearchTimer = null;
 let selectedTtnPlus = new Set(); // Set of checked 7-digit PLU strings
+
+const TTN_VALID_SORT_MODES = new Set([
+  'STATUS_URGENCY',
+  'SALES_DESC',
+  'SALES_ASC',
+  'STOCK_ASC',
+  'STOCK_DESC',
+  'SOLD_DESC',
+  'SOLD_ASC',
+  'JENIS_ASC',
+  'PARETO_ASC',
+  'NAME_ASC',
+  'NAME_DESC',
+]);
 
 const TTN_JENIS_OPTIONS = [
   'Susu',
@@ -53,6 +71,14 @@ function formatTtnDateLabel(isoDate) {
   return isoDate;
 }
 
+function classifyTtnRowStatus(item) {
+  const stk = Number(item && item.qty_stock) || 0;
+  const isOos = Boolean(item && item.is_oos) || stk <= 0 || (item && item.status === 'OOS');
+  if (isOos) return 'OOS';
+  if (stk <= currentTtnLowThreshold) return 'MENIPIS';
+  return 'AVAILABLE';
+}
+
 function getTtnScopeItems() {
   const allItems = (cachedTtnData && Array.isArray(cachedTtnData.items)) ? cachedTtnData.items : [];
   if (!currentTtnHideBkl) return allItems;
@@ -63,6 +89,8 @@ function computeTtnLiveKpi(scopeItems) {
   const list = Array.isArray(scopeItems) ? scopeItems : [];
   let totalSku = list.length;
   let inStockSku = 0;
+  let safeStockSku = 0;
+  let lowStockSku = 0;
   let oosSku = 0;
   let deficitSku = 0;
   let totalSales = 0;
@@ -71,9 +99,14 @@ function computeTtnLiveKpi(scopeItems) {
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
     const stk = Number(it.qty_stock) || 0;
-    const isOos = Boolean(it.is_oos) || stk <= 0 || it.status === 'OOS';
-    if (isOos) oosSku++;
-    else inStockSku++;
+    const st = classifyTtnRowStatus(it);
+    if (st === 'OOS') {
+      oosSku++;
+    } else {
+      inStockSku++;
+      if (st === 'MENIPIS') lowStockSku++;
+      else safeStockSku++;
+    }
     if (stk < 0 || Boolean(it.is_deficit)) deficitSku++;
     totalSales += Number(it.sales_amount) || 0;
     totalStockQty += stk;
@@ -83,12 +116,193 @@ function computeTtnLiveKpi(scopeItems) {
   return {
     total_sku: totalSku,
     in_stock_sku: inStockSku,
+    safe_stock_sku: safeStockSku,
+    low_stock_sku: lowStockSku,
     oos_sku: oosSku,
     deficit_sku: deficitSku,
     oos_rate_pct: oosRate,
     total_sales: totalSales,
     total_stock_qty: totalStockQty,
   };
+}
+
+function onTtnLowThresholdChange(rawVal) {
+  let parsed = parseInt(rawVal, 10);
+  if (isNaN(parsed) || parsed < 1) parsed = 1;
+  if (parsed > 50) parsed = 50;
+  currentTtnLowThreshold = parsed;
+  ttnLowThresholdInitialized = true;
+  const inp = document.getElementById('ttn-low-threshold-input');
+  if (inp) inp.value = String(parsed);
+
+  const liveKpi = computeTtnLiveKpi(getTtnScopeItems());
+  renderTtnKpis(liveKpi);
+  updateTtnStatusPillCounts(liveKpi);
+  renderTtnTable();
+  updateTtnExportButtonCount();
+
+  if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_pb_settings === 'function') {
+    window.pywebview.api.save_pb_settings({ ttn_low_stock_threshold: parsed }).catch(() => {});
+  }
+}
+
+function normalizeTtnSortMode(rawMode) {
+  const m = String(rawMode || 'STATUS_URGENCY').trim().toUpperCase();
+  return TTN_VALID_SORT_MODES.has(m) ? m : 'STATUS_URGENCY';
+}
+
+function sortTtnItemsList(list, sortMode) {
+  const arr = Array.isArray(list) ? list.slice() : [];
+  const mode = normalizeTtnSortMode(sortMode);
+  const stOrder = { OOS: 0, MENIPIS: 1, AVAILABLE: 2 };
+  const pOrder = { A: 0, B: 1, C: 2 };
+
+  arr.sort((a, b) => {
+    const stkA = Number(a.qty_stock) || 0;
+    const stkB = Number(b.qty_stock) || 0;
+    const salesA = Number(a.sales_amount) || 0;
+    const salesB = Number(b.sales_amount) || 0;
+    const soldA = Number(a.qty_sold) || 0;
+    const soldB = Number(b.qty_sold) || 0;
+    const nameA = String(a.name || '').trim().toLowerCase();
+    const nameB = String(b.name || '').trim().toLowerCase();
+
+    if (mode === 'SALES_DESC') {
+      if (salesB !== salesA) return salesB - salesA;
+      if (soldB !== soldA) return soldB - soldA;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'SALES_ASC') {
+      if (salesA !== salesB) return salesA - salesB;
+      if (soldA !== soldB) return soldA - soldB;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'STOCK_ASC') {
+      if (stkA !== stkB) return stkA - stkB;
+      if (salesB !== salesA) return salesB - salesA;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'STOCK_DESC') {
+      if (stkB !== stkA) return stkB - stkA;
+      if (salesB !== salesA) return salesB - salesA;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'SOLD_DESC') {
+      if (soldB !== soldA) return soldB - soldA;
+      if (salesB !== salesA) return salesB - salesA;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'SOLD_ASC') {
+      if (soldA !== soldB) return soldA - soldB;
+      if (salesA !== salesB) return salesA - salesB;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'JENIS_ASC') {
+      const jA = String(a.ttn_jenis || a.category_label || 'ATK / Lainnya').trim().toLowerCase();
+      const jB = String(b.ttn_jenis || b.category_label || 'ATK / Lainnya').trim().toLowerCase();
+      const jCmp = jA.localeCompare(jB);
+      if (jCmp !== 0) return jCmp;
+      const sa = stOrder[classifyTtnRowStatus(a)] ?? 2;
+      const sb = stOrder[classifyTtnRowStatus(b)] ?? 2;
+      if (sa !== sb) return sa - sb;
+      if (salesB !== salesA) return salesB - salesA;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'PARETO_ASC') {
+      const pa = pOrder[String(a.pareto_class || 'C').toUpperCase()] ?? 3;
+      const pb = pOrder[String(b.pareto_class || 'C').toUpperCase()] ?? 3;
+      if (pa !== pb) return pa - pb;
+      if (salesB !== salesA) return salesB - salesA;
+      return nameA.localeCompare(nameB);
+    }
+    if (mode === 'NAME_ASC') {
+      const cmp = nameA.localeCompare(nameB);
+      return cmp !== 0 ? cmp : (salesB - salesA);
+    }
+    if (mode === 'NAME_DESC') {
+      const cmp = nameB.localeCompare(nameA);
+      return cmp !== 0 ? cmp : (salesB - salesA);
+    }
+
+    // Default STATUS_URGENCY: Habis -> Menipis (sisa stok terkecil dulu) -> Tersedia (omzet terbesar dulu)
+    const sa = stOrder[classifyTtnRowStatus(a)] ?? 2;
+    const sb = stOrder[classifyTtnRowStatus(b)] ?? 2;
+    if (sa !== sb) return sa - sb;
+    if (sa === 1 && stkA !== stkB) return stkA - stkB;
+    if (salesB !== salesA) return salesB - salesA;
+    return nameA.localeCompare(nameB);
+  });
+
+  return arr;
+}
+
+function updateTtnSortHeaderUI() {
+  const mode = normalizeTtnSortMode(currentTtnSortBy);
+  const sel = document.getElementById('ttn-sort-select');
+  if (sel) sel.value = mode;
+
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const colMeta = {
+    SALES_DESC: { col: 'SALES', arrow: '↓' },
+    SALES_ASC: { col: 'SALES', arrow: '↑' },
+    STOCK_ASC: { col: 'STOCK', arrow: '↑' },
+    STOCK_DESC: { col: 'STOCK', arrow: '↓' },
+    SOLD_DESC: { col: 'SOLD', arrow: '↓' },
+    SOLD_ASC: { col: 'SOLD', arrow: '↑' },
+    NAME_ASC: { col: 'NAME', arrow: '↑' },
+    NAME_DESC: { col: 'NAME', arrow: '↓' },
+    JENIS_ASC: { col: 'JENIS', arrow: '↑' },
+    PARETO_ASC: { col: 'PARETO', arrow: '↑' },
+    STATUS_URGENCY: { col: 'STATUS', arrow: '↓' },
+  };
+  const active = colMeta[mode] || colMeta.STATUS_URGENCY;
+  const ths = document.querySelectorAll('#ttn-table thead th[data-sort-col]');
+  ths.forEach((th) => {
+    const col = th.getAttribute ? th.getAttribute('data-sort-col') : '';
+    const isActive = (col === active.col);
+    if (th.classList) {
+      if (isActive) th.classList.add('ttn-sort-active');
+      else th.classList.remove('ttn-sort-active');
+    }
+    const arrowEl = th.querySelector ? th.querySelector('.ttn-sort-arrow') : null;
+    if (arrowEl) {
+      arrowEl.textContent = isActive ? active.arrow : '↕';
+    }
+  });
+}
+
+function onTtnSortChange(rawMode) {
+  const mode = normalizeTtnSortMode(rawMode);
+  currentTtnSortBy = mode;
+  ttnSortInitialized = true;
+  updateTtnSortHeaderUI();
+  renderTtnTable();
+
+  if (window.pywebview && window.pywebview.api && typeof window.pywebview.api.save_pb_settings === 'function') {
+    window.pywebview.api.save_pb_settings({ ttn_default_sort: mode }).catch(() => {});
+  }
+}
+
+function toggleTtnColumnSort(colKey) {
+  const col = String(colKey || '').trim().toUpperCase();
+  const cur = normalizeTtnSortMode(currentTtnSortBy);
+  let next = 'STATUS_URGENCY';
+  if (col === 'SALES') {
+    next = (cur === 'SALES_DESC') ? 'SALES_ASC' : 'SALES_DESC';
+  } else if (col === 'STOCK') {
+    next = (cur === 'STOCK_ASC') ? 'STOCK_DESC' : 'STOCK_ASC';
+  } else if (col === 'SOLD') {
+    next = (cur === 'SOLD_DESC') ? 'SOLD_ASC' : 'SOLD_DESC';
+  } else if (col === 'NAME') {
+    next = (cur === 'NAME_ASC') ? 'NAME_DESC' : 'NAME_ASC';
+  } else if (col === 'JENIS') {
+    next = 'JENIS_ASC';
+  } else if (col === 'PARETO') {
+    next = 'PARETO_ASC';
+  } else if (col === 'STATUS') {
+    next = 'STATUS_URGENCY';
+  }
+  onTtnSortChange(next);
 }
 
 function updateTtnBklCounterUI() {
@@ -218,6 +432,20 @@ async function loadTtnStockData(targetDate = null) {
       currentTtnHideBkl = Boolean(res.ttn_hide_bkl_default);
       ttnHideBklInitialized = true;
     }
+    if (!ttnLowThresholdInitialized && res.ttn_low_stock_threshold !== undefined) {
+      const th = parseInt(res.ttn_low_stock_threshold, 10);
+      if (!isNaN(th) && th >= 1 && th <= 50) {
+        currentTtnLowThreshold = th;
+      }
+      ttnLowThresholdInitialized = true;
+    }
+    const thInp = document.getElementById('ttn-low-threshold-input');
+    if (thInp) thInp.value = String(currentTtnLowThreshold);
+    if (!ttnSortInitialized && res.ttn_default_sort !== undefined) {
+      currentTtnSortBy = normalizeTtnSortMode(res.ttn_default_sort);
+      ttnSortInitialized = true;
+    }
+    updateTtnSortHeaderUI();
 
     const scopeItems = getTtnScopeItems();
 
@@ -234,7 +462,7 @@ async function loadTtnStockData(targetDate = null) {
 
     populateTtnDateSelect(res.dates, currentTtnDate);
     updateTtnBklCounterUI();
-    const effectiveKpi = currentTtnHideBkl ? computeTtnLiveKpi(scopeItems) : (res.kpi || computeTtnLiveKpi(scopeItems));
+    const effectiveKpi = computeTtnLiveKpi(scopeItems);
     renderTtnKpis(effectiveKpi);
     updateTtnStatusPillCounts(effectiveKpi);
     renderTtnTable();
@@ -274,26 +502,35 @@ function renderTtnKpis(kpi) {
 
   const totalEl = document.getElementById('ttn-kpi-total');
   const inStockEl = document.getElementById('ttn-kpi-in-stock');
+  const menipisEl = document.getElementById('ttn-kpi-menipis');
   const oosEl = document.getElementById('ttn-kpi-oos');
   const rateEl = document.getElementById('ttn-kpi-oos-rate');
 
   const totalSub = document.getElementById('ttn-kpi-total-sub');
   const inStockSub = document.getElementById('ttn-kpi-in-stock-sub');
+  const menipisSub = document.getElementById('ttn-kpi-menipis-sub');
   const oosSub = document.getElementById('ttn-kpi-oos-sub');
   const rateSub = document.getElementById('ttn-kpi-oos-rate-sub');
 
+  const safeCount = (kpi.safe_stock_sku !== undefined && kpi.safe_stock_sku !== null)
+    ? kpi.safe_stock_sku
+    : (kpi.in_stock_sku || 0);
+  const lowCount = kpi.low_stock_sku || 0;
+
   if (totalEl) totalEl.textContent = `${formatNum(kpi.total_sku || 0)} SKU`;
-  if (inStockEl) inStockEl.textContent = `${formatNum(kpi.in_stock_sku || 0)} SKU`;
+  if (inStockEl) inStockEl.textContent = `${formatNum(safeCount)} SKU`;
+  if (menipisEl) menipisEl.textContent = `${formatNum(lowCount)} SKU`;
   if (oosEl) oosEl.textContent = `${formatNum(kpi.oos_sku || 0)} SKU`;
 
   const oosRate = typeof kpi.oos_rate_pct === 'number' ? kpi.oos_rate_pct : 0.0;
   if (rateEl) rateEl.textContent = `${oosRate.toFixed(1)}%`;
 
   if (totalSub) totalSub.textContent = `Total Omset: ${formatRp(kpi.total_sales || 0)}`;
-  if (inStockSub) inStockSub.textContent = `Total Fisik: ${formatNum(kpi.total_stock_qty || 0)} Pcs`;
+  if (inStockSub) inStockSub.textContent = `Stok > ${currentTtnLowThreshold} pcs • Fisik: ${formatNum(kpi.total_stock_qty || 0)} Pcs`;
+  if (menipisSub) menipisSub.textContent = `Sisa stok 1–${currentTtnLowThreshold} pcs (segera beli)`;
   if (oosSub) {
     const defSku = kpi.deficit_sku || 0;
-    oosSub.textContent = defSku > 0 ? `${defSku} SKU stok negatif (defisit)` : 'Stok fisik rak & gudang 0 pcs';
+    oosSub.textContent = defSku > 0 ? `${defSku} SKU stok negatif (defisit)` : 'Stok fisik 0 pcs';
   }
   if (rateSub) {
     rateSub.textContent = oosRate > 20 ? 'Tinggi: butuh restock segera' : (oosRate > 0 ? 'Normal: pantau harian' : 'Prima: 100% ketersediaan');
@@ -318,10 +555,15 @@ function updateTtnStatusPillCounts(kpi) {
   if (!kpi) return;
   const cAll = document.getElementById('ttn-pill-count-all');
   const cAvail = document.getElementById('ttn-pill-count-available');
+  const cMenipis = document.getElementById('ttn-pill-count-menipis');
   const cOos = document.getElementById('ttn-pill-count-oos');
 
+  const safeCount = (kpi.safe_stock_sku !== undefined && kpi.safe_stock_sku !== null)
+    ? kpi.safe_stock_sku
+    : (kpi.in_stock_sku || 0);
   if (cAll) cAll.textContent = formatNum(kpi.total_sku || 0);
-  if (cAvail) cAvail.textContent = formatNum(kpi.in_stock_sku || 0);
+  if (cAvail) cAvail.textContent = formatNum(safeCount);
+  if (cMenipis) cMenipis.textContent = formatNum(kpi.low_stock_sku || 0);
   if (cOos) cOos.textContent = formatNum(kpi.oos_sku || 0);
 }
 
@@ -345,6 +587,19 @@ function toggleSelectAllTtn(checked) {
   }
   renderTtnTable();
   updateTtnExportButtonCount();
+}
+
+function selectAllMenipisTtn() {
+  const items = getTtnScopeItems();
+  selectedTtnPlus.clear();
+  items.forEach(it => {
+    if (classifyTtnRowStatus(it) === 'MENIPIS') {
+      selectedTtnPlus.add(String(it.plu));
+    }
+  });
+  renderTtnTable();
+  updateTtnExportButtonCount();
+  showToast(`${selectedTtnPlus.size} barang TTN Menipis dipilih.`);
 }
 
 function selectAllOosTtn() {
@@ -420,9 +675,10 @@ function renderTtnTable() {
   const scopeItems = getTtnScopeItems();
 
   const filtered = scopeItems.filter(item => {
-    const isOos = Boolean(item.is_oos) || Number(item.qty_stock) <= 0 || item.status === 'OOS';
-    if (currentTtnStatusFilter === 'AVAILABLE' && isOos) return false;
-    if (currentTtnStatusFilter === 'OOS' && !isOos) return false;
+    const rowSt = classifyTtnRowStatus(item);
+    if (currentTtnStatusFilter === 'AVAILABLE' && rowSt !== 'AVAILABLE') return false;
+    if (currentTtnStatusFilter === 'MENIPIS' && rowSt !== 'MENIPIS') return false;
+    if (currentTtnStatusFilter === 'OOS' && rowSt !== 'OOS') return false;
 
     if (currentTtnSearchQuery) {
       const q = currentTtnSearchQuery.toLowerCase();
@@ -434,31 +690,36 @@ function renderTtnTable() {
     return true;
   });
 
+  // Urutkan sesuai pilihan dropdown / klik header kolom (default: Habis -> Menipis -> Tersedia)
+  const sorted = sortTtnItemsList(filtered, currentTtnSortBy);
+
   if (countInfo) {
     const visiblePluSet = new Set(scopeItems.map(it => String(it.plu)));
     let selCnt = 0;
     selectedTtnPlus.forEach(p => { if (visiblePluSet.has(p)) selCnt++; });
     const bklHiddenNote = currentTtnHideBkl ? ' • BKL disembunyikan' : '';
-    countInfo.textContent = `Menampilkan ${formatNum(filtered.length)} dari total ${formatNum(scopeItems.length)} barang TTN (${selCnt} dipilih${bklHiddenNote})`;
+    countInfo.textContent = `Menampilkan ${formatNum(sorted.length)} dari total ${formatNum(scopeItems.length)} barang TTN (${selCnt} dipilih${bklHiddenNote})`;
   }
 
-  const sumSales = filtered.reduce((acc, curr) => acc + (Number(curr.sales_amount) || 0), 0);
+  const sumSales = sorted.reduce((acc, curr) => acc + (Number(curr.sales_amount) || 0), 0);
   if (footerSales) {
     footerSales.textContent = `Total Omset: ${formatRp(sumSales)}`;
   }
 
-  if (filtered.length === 0) {
+  if (sorted.length === 0) {
     tbody.innerHTML = '<tr><td colspan="12" class="center" style="padding: 36px; color: #94A3B8;">Tidak ada data barang TTN yang sesuai dengan kriteria filter atau pencarian.</td></tr>';
     return;
   }
 
   let html = '';
-  filtered.forEach((item, idx) => {
+  sorted.forEach((item, idx) => {
     const pluStr = String(item.plu || '').trim();
     const safePluJs = escapeTtnJs(pluStr);
     const safeNameJs = escapeTtnJs(item.name || '');
     const isChecked = selectedTtnPlus.has(pluStr);
-    const isOos = Boolean(item.is_oos) || Number(item.qty_stock) <= 0 || item.status === 'OOS';
+    const rowSt = classifyTtnRowStatus(item);
+    const isOos = (rowSt === 'OOS');
+    const isMenipis = (rowSt === 'MENIPIS');
     const isDeficit = Boolean(item.is_deficit) || Number(item.qty_stock) < 0;
 
     let statusBadgeHtml = '';
@@ -466,13 +727,17 @@ function renderTtnTable() {
       statusBadgeHtml = `<span class="badge" style="background: #FEF2F2; color: #991B1B; border: 1px solid #F87171; font-weight: 800;">DEFISIT (${formatNum(item.qty_stock)})</span>`;
     } else if (isOos) {
       statusBadgeHtml = `<span class="badge badge-down badge-oos" style="font-weight: 700;">HABIS (OOS)</span>`;
+    } else if (isMenipis) {
+      statusBadgeHtml = `<span class="badge badge-warning badge-ttn-menipis" style="font-weight: 700;">MENIPIS</span>`;
     } else {
       statusBadgeHtml = `<span class="badge badge-up badge-instock" style="font-weight: 700;">TERSEDIA</span>`;
     }
 
     const pClass = String(item.pareto_class || 'C').toUpperCase();
     const classBadge = (pClass === 'A') ? '<span class="badge badge-a">Kelas A</span>' : ((pClass === 'B') ? '<span class="badge badge-b">Kelas B</span>' : '<span class="badge badge-c">Kelas C</span>');
-    const stockStyle = isOos ? 'color: #DC2626; font-weight: 700;' : 'color: #0F172A; font-weight: 600;';
+    const stockStyle = isOos
+      ? 'color: #DC2626; font-weight: 700;'
+      : (isMenipis ? 'color: #D97706; font-weight: 700;' : 'color: #0F172A; font-weight: 600;');
 
     const currentJenis = item.ttn_jenis || item.category_label || 'ATK / Lainnya';
     let optionsHtml = '';
@@ -548,7 +813,7 @@ function setTtnStatusFilter(filterVal, btn) {
   if (btn) {
     btn.classList.add('active');
   } else {
-    const idMap = { 'ALL': 'ttn-pill-all', 'AVAILABLE': 'ttn-pill-available', 'OOS': 'ttn-pill-oos' };
+    const idMap = { 'ALL': 'ttn-pill-all', 'AVAILABLE': 'ttn-pill-available', 'MENIPIS': 'ttn-pill-menipis', 'OOS': 'ttn-pill-oos' };
     const target = document.getElementById(idMap[currentTtnStatusFilter]);
     if (target) target.classList.add('active');
   }
@@ -593,7 +858,7 @@ async function exportTtnExcel() {
       return;
     }
     showToast(`Mengekspor ${checkedList.length} barang TTN tercentang ke Excel...`);
-    const res = await window.pywebview.api.export_ttn_stock_excel(currentTtnDate, null, checkedList, currentTtnHideBkl);
+    const res = await window.pywebview.api.export_ttn_stock_excel(currentTtnDate, null, checkedList, currentTtnHideBkl, currentTtnSortBy);
     if (res && res.success) {
       showToast(`Berhasil mengekspor ${res.total_items || checkedList.length} barang TTN ke ${res.path}!`);
     } else if (res && res.cancelled) {
@@ -625,7 +890,9 @@ function openTtnHistoryModal(plu) {
   const statStatus = document.getElementById('ttn-modal-stat-status');
   const historyTbody = document.getElementById('ttn-modal-history-body');
 
-  const isOos = Boolean(item.is_oos) || Number(item.qty_stock) <= 0;
+  const rowStatus = classifyTtnRowStatus(item);
+  const isOos = (rowStatus === 'OOS');
+  const isMenipis = (rowStatus === 'MENIPIS');
   const pClass = String(item.pareto_class || 'C').toUpperCase();
 
   if (titleEl) titleEl.textContent = `${item.name}`;
@@ -635,8 +902,16 @@ function openTtnHistoryModal(plu) {
   if (statSnapshots) statSnapshots.textContent = `${history.length} Snapshot`;
   if (statStock) statStock.textContent = `${formatNum(item.qty_stock)} Unit`;
   if (statStatus) {
-    statStatus.textContent = isOos ? 'Habis (OOS)' : 'Tersedia';
-    statStatus.className = isOos ? 'badge badge-down badge-oos' : 'badge badge-up badge-instock';
+    if (isOos) {
+      statStatus.textContent = 'Habis (OOS)';
+      statStatus.className = 'badge badge-down badge-oos';
+    } else if (isMenipis) {
+      statStatus.textContent = 'Menipis';
+      statStatus.className = 'badge badge-warning badge-ttn-menipis';
+    } else {
+      statStatus.textContent = 'Tersedia';
+      statStatus.className = 'badge badge-up badge-instock';
+    }
   }
 
   if (historyTbody) {
@@ -650,7 +925,12 @@ function openTtnHistoryModal(plu) {
         const curStock = Number(h.stock) || 0;
         const curSold = Number(h.qty_sold) || 0;
         const isEntryOos = curStock <= 0 || String(h.status).toUpperCase() === 'OOS';
-        const entryBadge = isEntryOos ? '<span class="badge badge-down badge-oos">HABIS</span>' : '<span class="badge badge-up badge-instock">TERSEDIA</span>';
+        const isEntryMenipis = !isEntryOos && curStock <= currentTtnLowThreshold;
+        const entryBadge = isEntryOos
+          ? '<span class="badge badge-down badge-oos">HABIS</span>'
+          : (isEntryMenipis
+            ? '<span class="badge badge-warning badge-ttn-menipis">MENIPIS</span>'
+            : '<span class="badge badge-up badge-instock">TERSEDIA</span>');
 
         let deltaHtml = '<span style="color: #64748B;">Snapshot Pertama</span>';
         if (prevStock !== null) {

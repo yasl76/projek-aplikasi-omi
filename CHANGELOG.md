@@ -4,6 +4,27 @@ Semua perubahan penting pada proyek **Pareto Studio** didokumentasikan di file i
 
 ---
 
+## [3.6.1] — 2026-12-26
+
+Pembaruan khusus untuk kenyamanan pemantauan & rekap belanja **Tab Barang TTN (Titan / Grosir 74)**: pembagian **3 status stok yang jelas (`Tersedia`, `Menipis`, `Habis`)** serta **fitur Urutkan (*Sort By*)** lengkap lewat dropdown maupun klik langsung judul kolom tabel.
+
+### Ditambahkan (Fitur Baru)
+- **3 Status Stok Sederhana di Tab Barang TTN (`src/db/pb_settings.py`, `src/db/ttn.py`, `src/api_modules/ttn_api.py`, `frontend/index.html`, `frontend/js/ttn.js`, `frontend/css/views.css`):**
+  - Membagi stok TTN menjadi **🟢 Tersedia** (`> batas`), **🟡 Menipis** (`1` s.d. batas), dan **🔴 Habis** (`≤ 0` / defisit).
+  - Menambahkan pengaturan batas **`Menipis ≤ [3] pcs`** (`ttn_low_stock_threshold`, rentang `1–50 pcs`) yang langsung mengubah KPI, pill, dan tabel secara real-time serta tersimpan permanen di SQLite.
+  - Menyempurnakan 4 kartu KPI Tab TTN (*Total Barang TTN*, *Stok Tersedia*, *Stok Menipis*, *Stok Habis*), menambahkan pill filter **🟡 Menipis**, tombol pilih cepat **`✓ Pilih Menipis`**, serta menyelaraskan badge kuning `MENIPIS` di **Modal Riwayat Stok** dan **Ekspor Excel TTN** (termasuk kartu ringkasan `STOK MENIPIS`).
+- **Fitur Urutkan (*Sort By*) di Tab Barang TTN (`src/db/pb_settings.py`, `src/db/ttn.py`, `src/api_modules/ttn_api.py`, `frontend/index.html`, `frontend/js/ttn.js`, `frontend/css/views.css`):**
+  - Menambahkan **11 mode pengurutan** melalui dropdown **`#ttn-sort-select`**: Status Stok (`Habis → Menipis → Tersedia`), Omzet Terbesar/Terkecil, Sisa Stok Terkecil/Terbesar, Terjual Terbanyak/Tersedikit, Kelompok Jenis Barang, Kelas Pareto (`A → B → C`), dan Nama Barang (`A → Z` / `Z → A`).
+  - Menambahkan **klik langsung pada 7 judul kolom tabel** (`Nama Barang TTN`, `Jenis Barang`, `Kelas`, `Sisa Stok`, `Terjual`, `Omzet (Rp)`, `Status`) lengkap dengan indikator panah `↕ / ↑ / ↓` yang saling sinkron dengan dropdown.
+  - Pilihan urutan terakhir tersimpan otomatis di SQLite (`ttn_default_sort`) dan **urutan baris di file Ekspor Excel TTN ikut menyamakan urutan aktif di layar**.
+- **Suite Pengujian Otomatis (`tests/test_ttn_menipis_status.py`):**
+  - 6 pengujian menyeluruh mencakup persistensi `ttn_low_stock_threshold` & `ttn_default_sort`, klasifikasi 3 status backend, seluruh 11 mode `sort_ttn_items()`, verifikasi isi & urutan Ekspor Excel, serta simulasi runtime Node VM untuk dropdown `Urutkan`, klik judul kolom, dan sinkronisasi filter BKL.
+
+### Diubah (Kerapian Antarmuka)
+- **Toolbar 2 Baris di Tab TTN (`frontend/index.html`, `frontend/css/views.css`):** Merapikan toolbar Tab TTN menjadi 2 baris bersih (seragam dengan Tab Order PB) agar pencarian, dropdown Urutkan, tanggal, batas Menipis, Sembunyikan BKL, pill status, dan tombol pilih cepat tetap lega di layar kasir sambil menjaga struktur **12 kolom** `#ttn-table` dan **0 CDN offline-first**.
+
+---
+
 ## [3.6.0] — 2026-12-26
 
 Pembaruan besar untuk kenyamanan staf toko harian: **5 Mode Sorting PB Fleksibel** dengan prioritas rak fast-moving di atas **1 rumus PB v3.6.0 yang aman**, **penyederhanaan antarmuka Tab Order PB & TTN** agar mudah dipakai pengguna awam komputer, **fitur Sembunyikan Barang BKL (Sari Roti) di Tab TTN**, serta **perbaikan bug buka cepat `run.bat`**.

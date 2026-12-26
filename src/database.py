@@ -41,6 +41,7 @@ from src.db import (
     MONTH_NAMES,
     PREFIX_CATEGORY_MAP,
     VALID_PB_SORT_MODES,
+    VALID_TTN_SORT_MODES,
     _auto_fix_periods_metadata,
     _compute_period_days_span,
     _get_base_dir,
@@ -118,4 +119,5 @@ from src.db import (
     set_db_path,
     set_pb_checked_item,
     set_ttn_bkl_override,
+    sort_ttn_items,
 )

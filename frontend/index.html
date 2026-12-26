@@ -514,7 +514,7 @@
             </div>
           </div>
 
-          <!-- 4 KPI SUMMARY CARDS -->
+          <!-- 4 KPI SUMMARY CARDS (TOTAL / TERSEDIA / MENIPIS / HABIS) -->
           <div class="kpi-grid">
             <div class="card">
               <div class="card-title">Total Barang TTN</div>
@@ -524,58 +524,92 @@
             <div class="card">
               <div class="card-title card-title-split">
                 <span>Stok Tersedia</span>
-                <span class="badge badge-up">Ada Stok</span>
+                <span class="badge badge-up">Aman</span>
               </div>
               <div class="card-value text-emerald" id="ttn-kpi-in-stock">0 SKU</div>
-              <div class="card-sub" id="ttn-kpi-in-stock-sub">Sisa stok fisik &gt; 0 pcs</div>
+              <div class="card-sub" id="ttn-kpi-in-stock-sub">Sisa stok di atas batas menipis</div>
+            </div>
+            <div class="card">
+              <div class="card-title card-title-split">
+                <span>Stok Menipis</span>
+                <span class="badge badge-warning">Segera Beli</span>
+              </div>
+              <div class="card-value text-orange" id="ttn-kpi-menipis">0 SKU</div>
+              <div class="card-sub" id="ttn-kpi-menipis-sub">Sisa stok 1–3 pcs</div>
             </div>
             <div class="card">
               <div class="card-title card-title-split">
                 <span>Stok Habis</span>
-                <span class="badge badge-down">Perlu Belanja</span>
-              </div>
-              <div class="card-value font-danger" id="ttn-kpi-oos">0 SKU</div>
-              <div class="card-sub" id="ttn-kpi-oos-sub">0 SKU defisit / kosong</div>
-            </div>
-            <div class="card">
-              <div class="card-title card-title-split">
-                <span>Persentase Habis</span>
                 <span class="badge badge-warning" id="ttn-kpi-rate-badge">Rasio</span>
               </div>
-              <div class="card-value text-orange" id="ttn-kpi-oos-rate">0.0%</div>
-              <div class="card-sub" id="ttn-kpi-oos-rate-sub">Persentase barang kosong</div>
+              <div class="card-value font-danger" id="ttn-kpi-oos">0 SKU</div>
+              <div class="card-sub">
+                <span id="ttn-kpi-oos-sub">0 SKU defisit / kosong</span> •
+                <strong id="ttn-kpi-oos-rate">0.0%</strong>
+                <span id="ttn-kpi-oos-rate-sub" style="display: none;">Persentase barang kosong</span>
+              </div>
             </div>
           </div>
 
           <!-- RESPONSIVE DATA TABLE CONTAINER -->
           <div class="table-container">
-            <div class="table-toolbar" style="flex-wrap: wrap; gap: 10px;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <input type="text" id="ttn-search-input" class="search-input" style="width: 230px;" placeholder="Cari nama barang atau PLU TTN..." oninput="onTtnSearchInput()">
+            <div class="table-toolbar pb-toolbar-stacked">
+              <!-- BARIS 1: CARI + URUTKAN (SORT BY) + TANGGAL + BATAS MENIPIS + SEMBUNYIKAN BKL -->
+              <div class="pb-toolbar-row">
+                <div class="flex-row" style="flex: 1; min-width: 260px; flex-wrap: wrap;">
+                  <input type="text" id="ttn-search-input" class="search-input" style="min-width: 195px; flex: 1; max-width: 260px;" placeholder="Cari nama barang atau PLU TTN..." oninput="onTtnSearchInput()">
 
-                <div style="display: flex; align-items: center; gap: 5px;">
-                  <span style="font-size: 11px; font-weight: 600; color: #64748B;">Tanggal:</span>
-                  <select id="ttn-date-select" class="select-input" onchange="onTtnDateChange()">
-                    <option value="">Memuat tanggal...</option>
+                  <select id="ttn-sort-select" class="select-input pb-sort-select-prominent" onchange="onTtnSortChange(this.value)" title="Pilih urutan tampilan tabel barang TTN (tersimpan otomatis &amp; ikut ke Ekspor Excel)">
+                    <option value="STATUS_URGENCY" selected>🔴 Urut: Status (Habis → Menipis → Tersedia)</option>
+                    <option value="SALES_DESC">💰 Urut: Omzet Terbesar</option>
+                    <option value="SALES_ASC">💰 Urut: Omzet Terkecil</option>
+                    <option value="STOCK_ASC">📦 Urut: Sisa Stok Terkecil</option>
+                    <option value="STOCK_DESC">📦 Urut: Sisa Stok Terbesar</option>
+                    <option value="SOLD_DESC">🔥 Urut: Terjual Terbanyak (Qty)</option>
+                    <option value="SOLD_ASC">📉 Urut: Terjual Paling Sedikit</option>
+                    <option value="JENIS_ASC">🏷️ Urut: Kelompok Jenis Barang</option>
+                    <option value="PARETO_ASC">🏆 Urut: Kelas Pareto (A → B → C)</option>
+                    <option value="NAME_ASC">🔤 Urut: Nama Barang (A → Z)</option>
+                    <option value="NAME_DESC">🔤 Urut: Nama Barang (Z → A)</option>
                   </select>
+
+                  <div style="display: flex; align-items: center; gap: 5px;">
+                    <span style="font-size: 11px; font-weight: 600; color: #64748B;">Tanggal:</span>
+                    <select id="ttn-date-select" class="select-input" onchange="onTtnDateChange()">
+                      <option value="">Memuat tanggal...</option>
+                    </select>
+                  </div>
                 </div>
 
+                <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
+                  <label class="filter-checkbox-chip" title="Barang dengan sisa stok 1 sampai batas ini ditandai status Menipis (tersimpan otomatis)">
+                    <span>Menipis ≤</span>
+                    <input type="number" id="ttn-low-threshold-input" class="ttn-threshold-input" min="1" max="50" step="1" value="3" onchange="onTtnLowThresholdChange(this.value)">
+                    <span>pcs</span>
+                  </label>
+
+                  <label class="filter-checkbox-chip ttn-bkl-chip" title="Sembunyikan barang BKL kiriman rutin (default: Sari Roti tiap Jumat) &amp; barang yang ditandai BKL">
+                    <input type="checkbox" id="ttn-hide-bkl" onchange="onTtnHideBklChange(this.checked)">
+                    <span>🙈 Sembunyikan BKL <span id="ttn-cnt-bkl" style="color: #64748B;">(0)</span></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- BARIS 2: PILL STATUS STOK + TOMBOL PILIH CEPAT -->
+              <div class="pb-toolbar-subrow">
                 <div class="btn-pill-group" id="ttn-status-pills">
                   <button class="btn-pill active" id="ttn-pill-all" onclick="setTtnStatusFilter('ALL', this)">Semua (<span id="ttn-pill-count-all">0</span>)</button>
                   <button class="btn-pill" id="ttn-pill-available" onclick="setTtnStatusFilter('AVAILABLE', this)">🟢 Tersedia (<span id="ttn-pill-count-available">0</span>)</button>
+                  <button class="btn-pill" id="ttn-pill-menipis" onclick="setTtnStatusFilter('MENIPIS', this)">🟡 Menipis (<span id="ttn-pill-count-menipis">0</span>)</button>
                   <button class="btn-pill" id="ttn-pill-oos" onclick="setTtnStatusFilter('OOS', this)">🔴 Habis (<span id="ttn-pill-count-oos">0</span>)</button>
                 </div>
 
-                <label class="filter-checkbox-chip ttn-bkl-chip" title="Sembunyikan barang BKL kiriman rutin (default: Sari Roti tiap Jumat) &amp; barang yang ditandai BKL">
-                  <input type="checkbox" id="ttn-hide-bkl" onchange="onTtnHideBklChange(this.checked)">
-                  <span>🙈 Sembunyikan BKL <span id="ttn-cnt-bkl" style="color: #64748B;">(0)</span></span>
-                </label>
-              </div>
-
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                <button class="btn btn-secondary btn-sm" id="btn-ttn-select-oos" onclick="selectAllOosTtn()" title="Centang semua barang yang sedang habis (di luar BKL jika disembunyikan)">✓ Pilih Habis</button>
-                <button class="btn btn-secondary btn-sm" id="btn-ttn-clear-sel" onclick="clearTtnSelection()" title="Kosongkan semua centang barang TTN">↺ Bersihkan</button>
-                <span id="ttn-table-quick-info" style="font-size: 11px; color: #64748B; font-weight: 500;"></span>
+                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <button class="btn btn-secondary btn-sm" id="btn-ttn-select-menipis" onclick="selectAllMenipisTtn()" title="Centang semua barang TTN berstatus Menipis">✓ Pilih Menipis</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-ttn-select-oos" onclick="selectAllOosTtn()" title="Centang semua barang yang sedang habis (di luar BKL jika disembunyikan)">✓ Pilih Habis</button>
+                  <button class="btn btn-secondary btn-sm" id="btn-ttn-clear-sel" onclick="clearTtnSelection()" title="Kosongkan semua centang barang TTN">↺ Bersihkan</button>
+                  <span id="ttn-table-quick-info" style="font-size: 11px; color: #64748B; font-weight: 500;"></span>
+                </div>
               </div>
             </div>
 
@@ -587,14 +621,14 @@
                   </th>
                   <th style="width: 38px;" class="center">#</th>
                   <th style="width: 90px;" class="center">PLU</th>
-                  <th>Nama Barang TTN</th>
-                  <th style="width: 175px;">Jenis Barang</th>
-                  <th style="width: 70px;" class="center">Kelas</th>
-                  <th style="width: 85px;" class="num">Sisa Stok</th>
-                  <th style="width: 75px;" class="num">Terjual</th>
+                  <th class="ttn-sortable-th" data-sort-col="NAME" onclick="toggleTtnColumnSort('NAME')" title="Klik untuk urutkan berdasarkan Nama Barang (A–Z / Z–A)">Nama Barang TTN <span class="ttn-sort-arrow">↕</span></th>
+                  <th style="width: 175px;" class="ttn-sortable-th" data-sort-col="JENIS" onclick="toggleTtnColumnSort('JENIS')" title="Klik untuk kelompokkan berdasarkan Jenis Barang">Jenis Barang <span class="ttn-sort-arrow">↕</span></th>
+                  <th style="width: 74px;" class="center ttn-sortable-th" data-sort-col="PARETO" onclick="toggleTtnColumnSort('PARETO')" title="Klik untuk urutkan berdasarkan Kelas Pareto (A → B → C)">Kelas <span class="ttn-sort-arrow">↕</span></th>
+                  <th style="width: 92px;" class="num ttn-sortable-th" data-sort-col="STOCK" onclick="toggleTtnColumnSort('STOCK')" title="Klik untuk urutkan berdasarkan Sisa Stok (Terkecil / Terbesar)">Sisa Stok <span class="ttn-sort-arrow">↕</span></th>
+                  <th style="width: 82px;" class="num ttn-sortable-th" data-sort-col="SOLD" onclick="toggleTtnColumnSort('SOLD')" title="Klik untuk urutkan berdasarkan Qty Terjual (Terbanyak / Tersedikit)">Terjual <span class="ttn-sort-arrow">↕</span></th>
                   <th style="width: 70px;" class="num">PKM</th>
-                  <th style="width: 115px;" class="num">Omzet (Rp)</th>
-                  <th style="width: 110px;" class="center">Status</th>
+                  <th style="width: 122px;" class="num ttn-sortable-th" data-sort-col="SALES" onclick="toggleTtnColumnSort('SALES')" title="Klik untuk urutkan berdasarkan Omzet (Terbesar / Terkecil)">Omzet (Rp) <span class="ttn-sort-arrow">↕</span></th>
+                  <th style="width: 112px;" class="center ttn-sortable-th ttn-sort-active" data-sort-col="STATUS" onclick="toggleTtnColumnSort('STATUS')" title="Klik untuk urutkan berdasarkan Status Stok (Habis → Menipis → Tersedia)">Status <span class="ttn-sort-arrow">↓</span></th>
                   <th style="width: 85px;" class="center">Aksi</th>
                 </tr>
               </thead>

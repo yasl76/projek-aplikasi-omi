@@ -12,7 +12,7 @@ from src.category_engine import (
     guess_ttn_jenis_barang,
 )
 from src.db.categories import get_ttn_bkl_override_map, get_ttn_jenis_map
-from src.db.pb_settings import get_pb_settings
+from src.db.pb_settings import VALID_TTN_SORT_MODES, get_pb_settings
 from src.db.connection import (
     _call_get_connection,
     _call_init_db,
@@ -552,6 +552,68 @@ def get_ttn_kpi_summary(report_date=None):
         conn.close()
 
 
+def sort_ttn_items(
+    items: List[Dict[str, Any]],
+    sort_by: str = 'STATUS_URGENCY',
+    low_thresh: int = 3,
+) -> List[Dict[str, Any]]:
+    """
+    Mengurutkan daftar item TTN secara deterministik (selaras 100% dengan frontend/js/ttn.js).
+    """
+    if not items:
+        return []
+    raw_mode = str(sort_by or 'STATUS_URGENCY').strip().upper()
+    mode = raw_mode if raw_mode in VALID_TTN_SORT_MODES else 'STATUS_URGENCY'
+    thresh = max(1, min(50, int(low_thresh or 3)))
+    pareto_rank = {'A': 0, 'B': 1, 'C': 2}
+
+    def _status_bucket(it: Dict[str, Any]) -> int:
+        stk = _safe_float(it.get('qty_stock', 0.0), 0.0)
+        is_oos = bool(it.get('is_oos', False)) or stk <= 0.0 or str(it.get('status', '')).upper() == 'OOS'
+        if is_oos:
+            return 0
+        if bool(it.get('is_low_stock', False)) or stk <= float(thresh):
+            return 1
+        return 2
+
+    if mode == 'NAME_DESC':
+        out = sorted(items, key=lambda it: -_safe_float(it.get('sales_amount', 0.0), 0.0))
+        out.sort(key=lambda it: str(it.get('name', '') or '').strip().lower(), reverse=True)
+        return out
+
+    def _sort_key(it: Dict[str, Any]):
+        stk = _safe_float(it.get('qty_stock', 0.0), 0.0)
+        sales = _safe_float(it.get('sales_amount', 0.0), 0.0)
+        sold = _safe_float(it.get('qty_sold', 0.0), 0.0)
+        name = str(it.get('name', '') or '').strip().lower()
+        jenis = str(it.get('ttn_jenis') or it.get('category_label') or 'ATK / Lainnya').strip().lower()
+        p_rank = pareto_rank.get(str(it.get('pareto_class', 'C') or 'C').strip().upper(), 3)
+        st = _status_bucket(it)
+
+        if mode == 'SALES_DESC':
+            return (-sales, -sold, name)
+        if mode == 'SALES_ASC':
+            return (sales, sold, name)
+        if mode == 'STOCK_ASC':
+            return (stk, -sales, name)
+        if mode == 'STOCK_DESC':
+            return (-stk, -sales, name)
+        if mode == 'SOLD_DESC':
+            return (-sold, -sales, name)
+        if mode == 'SOLD_ASC':
+            return (sold, sales, name)
+        if mode == 'JENIS_ASC':
+            return (jenis, st, -sales, name)
+        if mode == 'PARETO_ASC':
+            return (p_rank, -sales, name)
+        if mode == 'NAME_ASC':
+            return (name, -sales)
+        # Default STATUS_URGENCY: Habis -> Menipis (stok terkecil) -> Tersedia (omzet terbesar)
+        return (st, stk if st == 1 else 0.0, -sales, name)
+
+    return sorted(items, key=_sort_key)
+
+
 def get_ttn_stock_tracking_data(
     report_date: Optional[str] = None,
     status_filter: str = 'ALL',
@@ -580,11 +642,17 @@ def get_ttn_stock_tracking_data(
         date_rows = cursor.fetchall()
         available_dates = [r[0] for r in date_rows]
 
+        low_thresh = max(1, min(50, int(pb_cfg.get('ttn_low_stock_threshold', 3) or 3)))
+        default_sort = str(pb_cfg.get('ttn_default_sort', 'STATUS_URGENCY') or 'STATUS_URGENCY').strip().upper()
+        if default_sort not in VALID_TTN_SORT_MODES:
+            default_sort = 'STATUS_URGENCY'
+
         if not available_dates:
             return {
                 'success': True,
                 'kpi': {
-                    'total_sku': 0, 'in_stock_sku': 0, 'oos_sku': 0,
+                    'total_sku': 0, 'in_stock_sku': 0, 'safe_stock_sku': 0,
+                    'low_stock_sku': 0, 'oos_sku': 0,
                     'deficit_sku': 0, 'oos_rate_pct': 0.0, 'total_sales': 0.0,
                     'total_qty_sold': 0.0, 'total_stock_qty': 0.0, 'ttn_bkl_sku': 0,
                 },
@@ -592,6 +660,8 @@ def get_ttn_stock_tracking_data(
                 'selected_date': None,
                 'ttn_bkl_count': 0,
                 'ttn_hide_bkl_default': bool(pb_cfg.get('ttn_hide_bkl_default', True)),
+                'ttn_low_stock_threshold': low_thresh,
+                'ttn_default_sort': default_sort,
                 'items': [],
             }
 
@@ -653,6 +723,8 @@ def get_ttn_stock_tracking_data(
 
         tot_sku = 0
         in_stk = 0
+        safe_stk = 0
+        low_stk = 0
         oos_sku = 0
         def_sku = 0
         tot_sales = 0.0
@@ -681,12 +753,18 @@ def get_ttn_stock_tracking_data(
             status_meta = classify_stock_status(stk_val)
             db_status = str(r[8] or '').strip().upper()
             effective_oos = status_meta['is_oos'] or (db_status == 'OOS')
+            is_low_stock = (not effective_oos) and (0.0 < stk_val <= float(low_thresh))
+            simple_status = 'HABIS' if effective_oos else ('MENIPIS' if is_low_stock else 'TERSEDIA')
 
             tot_sku += 1
             if effective_oos:
                 oos_sku += 1
             else:
                 in_stk += 1
+                if is_low_stock:
+                    low_stk += 1
+                else:
+                    safe_stk += 1
             if stk_val < 0:
                 def_sku += 1
             tot_sales += sales_val
@@ -694,6 +772,10 @@ def get_ttn_stock_tracking_data(
             tot_stock += stk_val
 
             if status_norm in ('AVAILABLE', 'TERSEDIA', 'IN_STOCK') and effective_oos:
+                continue
+            if status_norm in ('SAFE',) and (effective_oos or is_low_stock):
+                continue
+            if status_norm in ('MENIPIS', 'LOW_STOCK', 'LOW') and not is_low_stock:
                 continue
             if status_norm in ('OOS', 'HABIS', 'KOSONG', 'OUT_OF_STOCK') and not effective_oos:
                 continue
@@ -719,9 +801,11 @@ def get_ttn_stock_tracking_data(
                 'pareto_class': str(r[7] or 'C'),
                 'status': 'OOS' if effective_oos else 'AVAILABLE',
                 'is_oos': effective_oos,
+                'is_low_stock': is_low_stock,
+                'stock_status_simple': simple_status,
                 'is_deficit': status_meta['is_deficit'],
-                'stock_substatus': status_meta['substatus'],
-                'status_label': status_meta['status_label'],
+                'stock_substatus': 'LOW_STOCK' if is_low_stock else status_meta['substatus'],
+                'status_label': 'Menipis' if is_low_stock else status_meta['status_label'],
                 'category_code': str(r[9] or 'GROSIR_74'),
                 'category_label': jenis_val,
                 'divisi_code': d_code,
@@ -740,6 +824,8 @@ def get_ttn_stock_tracking_data(
             'kpi': {
                 'total_sku': tot_sku,
                 'in_stock_sku': in_stk,
+                'safe_stock_sku': safe_stk,
+                'low_stock_sku': low_stk,
                 'oos_sku': oos_sku,
                 'deficit_sku': def_sku,
                 'oos_rate_pct': oos_rate,
@@ -752,6 +838,8 @@ def get_ttn_stock_tracking_data(
             'selected_date': target_date,
             'ttn_bkl_count': ttn_bkl_count,
             'ttn_hide_bkl_default': bool(pb_cfg.get('ttn_hide_bkl_default', True)),
+            'ttn_low_stock_threshold': low_thresh,
+            'ttn_default_sort': default_sort,
             'items': items,
         }
     finally:

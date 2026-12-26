@@ -378,6 +378,60 @@
   border-color: #FED7AA;
 }
 
+.badge-ttn-menipis {
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #FCD34D;
+  font-weight: 700;
+}
+
+.ttn-threshold-input {
+  width: 44px;
+  padding: 1px 4px;
+  border: 1px solid #CBD5E1;
+  border-radius: 4px;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+}
+
+.ttn-threshold-input:focus {
+  border-color: #D97706;
+}
+
+.ttn-sortable-th {
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ttn-sortable-th:hover {
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+
+.ttn-sortable-th.ttn-sort-active {
+  color: #1E3A8A;
+  background: #EFF6FF;
+}
+
+.ttn-sort-arrow {
+  display: inline-block;
+  margin-left: 3px;
+  font-size: 10px;
+  opacity: 0.45;
+  vertical-align: middle;
+}
+
+.ttn-sortable-th:hover .ttn-sort-arrow,
+.ttn-sortable-th.ttn-sort-active .ttn-sort-arrow {
+  opacity: 1;
+  color: #2563EB;
+}
+
 /* 4. TTN STOCK TRACKING & STATUS BADGES */
 .badge-instock,
 .badge-ttn-available {
