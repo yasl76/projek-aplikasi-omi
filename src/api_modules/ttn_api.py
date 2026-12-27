@@ -28,6 +28,7 @@ from src.database import (
     normalize_plu,
     save_ttn_stock_records_batch,
     set_ttn_bkl_override as db_set_ttn_bkl_override,
+    set_ttn_service_override as db_set_ttn_service_override,
     sort_ttn_items,
 )
 from src.parser import (
@@ -185,10 +186,11 @@ class TtnApiMixin:
         except Exception as se:
             return {"success": False, "error": f"Gagal menyimpan data TTN ke database: {str(se)}"}
 
-    def get_ttn_stock_tracking(self, report_date=None, status_filter='ALL', search_query='', period_id=None, hide_bkl=False):
+    def get_ttn_stock_tracking(self, report_date=None, status_filter='ALL', search_query='', period_id=None, hide_bkl=False, hide_service=False):
         """
         Mengembalikan ringkasan KPI portofolio stok TTN dan daftar barang TTN
-        beserta PKM, Jenis Barang (10 opsi), status BKL TTN (Sari Roti / override 1-klik), dan riwayat ketersediaan.
+        beserta PKM, Jenis Barang (10 opsi), status BKL TTN, status Jasa TTN,
+        Min/Safety Stock, Saran Beli + Kemasan, dan riwayat ketersediaan.
         """
         try:
             r_date = str(report_date).strip() if (report_date and str(report_date).strip() not in ('', 'ALL', 'null', 'undefined')) else None
@@ -199,12 +201,18 @@ class TtnApiMixin:
                 if isinstance(hide_bkl, str)
                 else bool(hide_bkl)
             )
+            hide_service_bool = (
+                hide_service.strip().lower() in ('1', 'true', 'yes', 'on')
+                if isinstance(hide_service, str)
+                else bool(hide_service)
+            )
             if len(s_query) > 10000:
                 return {
                     "success": False,
                     "error": "pattern too complex: search query too long (max 10000 karakter).",
                     "kpi": {
-                        "total_sku": 0, "in_stock_sku": 0, "oos_sku": 0, "deficit_sku": 0,
+                        "total_sku": 0, "in_stock_sku": 0, "safe_stock_sku": 0, "low_stock_sku": 0,
+                        "oos_sku": 0, "deficit_sku": 0, "service_sku": 0, "passive_oos_sku": 0,
                         "oos_rate_pct": 0.0, "total_sales": 0.0, "total_qty_sold": 0.0, "total_stock_qty": 0.0,
                     },
                     "dates": [],
@@ -219,6 +227,7 @@ class TtnApiMixin:
                 search_query=s_query,
                 period_id=pid,
                 hide_bkl=hide_bkl_bool,
+                hide_service=hide_service_bool,
             )
             plu_map, name_map = _resolve_api("get_latest_items_lookup", get_latest_items_lookup)()
             if data.get('success') and data.get('items') and (plu_map or name_map):
@@ -234,7 +243,8 @@ class TtnApiMixin:
                 "success": False,
                 "error": str(e),
                 "kpi": {
-                    "total_sku": 0, "in_stock_sku": 0, "oos_sku": 0, "deficit_sku": 0,
+                    "total_sku": 0, "in_stock_sku": 0, "safe_stock_sku": 0, "low_stock_sku": 0,
+                    "oos_sku": 0, "deficit_sku": 0, "service_sku": 0, "passive_oos_sku": 0,
                     "oos_rate_pct": 0.0, "total_sales": 0.0, "total_qty_sold": 0.0, "total_stock_qty": 0.0,
                 },
                 "dates": [],
@@ -262,19 +272,66 @@ class TtnApiMixin:
         except Exception as e:
             return {"success": False, "error": str(e)}
 
-    def export_ttn_stock_excel(self, report_date=None, save_path=None, selected_plus=None, hide_bkl=False, sort_by=None):
+    def set_ttn_service_override(self, plu, is_service, name=''):
+        """Menyimpan override manual status Jasa/Service khusus barang TTN (1-klik permanen di SQLite)."""
+        try:
+            plu_clean = clean_plu_raw(plu)
+            ok = _resolve_api("db_set_ttn_service_override", db_set_ttn_service_override)(plu_clean, is_service, name=name)
+            if not ok:
+                return {"success": False, "error": "PLU barang TTN tidak valid."}
+            if is_service is None or str(is_service).strip().lower() in ('none', 'null', 'auto', ''):
+                is_service_bool = None
+            elif isinstance(is_service, str):
+                is_service_bool = is_service.strip().lower() in ('1', 'true', 'yes', 'y', 'jasa', 'service')
+            else:
+                is_service_bool = bool(is_service)
+            return {
+                "success": True,
+                "plu": plu_clean,
+                "is_ttn_service": is_service_bool,
+            }
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+
+    def export_ttn_stock_excel(self, report_date=None, save_path=None, selected_plus=None, hide_bkl=False, sort_by=None, hide_service=False, qty_overrides=None):
         """
         Mengekspor tabel pelacakan & belanja barang TTN ke berkas Microsoft Excel (.xlsx).
-        Jika selected_plus diberikan, hanya mengekspor baris yang tercentang beserta
-        Sisa Stok, Terjual, PKM, Jenis Barang, dan kolom isian kosong.
-        Jika hide_bkl=True, barang BKL TTN otomatis dikecualikan dari ekspor & KPI.
-        Urutan baris mengikuti parameter sort_by (atau ttn_default_sort jika kosong).
+        Mendukung kolom Min Stok, Safety Stock, Saran Beli (Pcs), Saran Beli (Kemasan),
+        serta qty_overrides dari Modal Pratinjau Ekspor.
         """
         hide_bkl_bool = (
             hide_bkl.strip().lower() in ('1', 'true', 'yes', 'on')
             if isinstance(hide_bkl, str)
             else bool(hide_bkl)
         )
+        hide_service_bool = (
+            hide_service.strip().lower() in ('1', 'true', 'yes', 'on')
+            if isinstance(hide_service, str)
+            else bool(hide_service)
+        )
+
+        parsed_qty_raw = {}
+        parsed_qty_norm = {}
+        if qty_overrides is not None:
+            q_obj = qty_overrides
+            if isinstance(q_obj, str):
+                q_trim = q_obj.strip()
+                if q_trim.startswith('{'):
+                    try:
+                        q_obj = json.loads(q_trim)
+                    except Exception:
+                        q_obj = {}
+                else:
+                    q_obj = {}
+            if isinstance(q_obj, dict):
+                for k, v in q_obj.items():
+                    k_raw = clean_plu_raw(k)
+                    k_norm = normalize_plu(k) if k_raw else ''
+                    if k_raw:
+                        parsed_qty_raw[k_raw] = v
+                    if k_norm:
+                        parsed_qty_norm[k_norm] = v
+
         if selected_plus is not None:
             parsed_sel = selected_plus
             if isinstance(parsed_sel, str):
@@ -299,13 +356,19 @@ class TtnApiMixin:
             wanted_raw = None
             wanted_norm = None
 
-        data = self.get_ttn_stock_tracking(report_date=report_date, hide_bkl=hide_bkl_bool)
+        data = self.get_ttn_stock_tracking(
+            report_date=report_date,
+            hide_bkl=hide_bkl_bool,
+            hide_service=hide_service_bool,
+        )
         if not data.get('success'):
             return {"success": False, "error": data.get('error', 'Gagal memuat data TTN.')}
 
         items = data.get('items', [])
         if hide_bkl_bool:
             items = [it for it in items if not bool(it.get('is_ttn_bkl', False))]
+        if hide_service_bool:
+            items = [it for it in items if not bool(it.get('is_ttn_service', False))]
         if wanted_raw is not None:
             items = [
                 it for it in items
@@ -317,14 +380,36 @@ class TtnApiMixin:
             return {"success": False, "error": "Tidak ada data barang TTN untuk diekspor."}
 
         low_thresh = int(data.get('ttn_low_stock_threshold', 3) or 3)
+        stock_mode = str(data.get('ttn_stock_mode', 'AUTO') or 'AUTO').strip().upper()
         effective_sort = str(sort_by or data.get('ttn_default_sort') or 'STATUS_URGENCY').strip().upper()
-        items = _resolve_api("sort_ttn_items", sort_ttn_items)(items, sort_by=effective_sort, low_thresh=low_thresh)
+        items = _resolve_api("sort_ttn_items", sort_ttn_items)(
+            items, sort_by=effective_sort, low_thresh=low_thresh, stock_mode=stock_mode
+        )
 
         selected_date = data.get('selected_date') or report_date or 'Snapshot'
         default_filename = f"Laporan_Stok_TTN_{str(selected_date).replace('-', '')}.xlsx"
         target_file, err_resp = self._resolve_save_file_path(save_path, default_filename)
         if err_resp:
             return err_resp
+
+        def _coerce_qty_override(raw_v):
+            if raw_v is None:
+                return ""
+            if isinstance(raw_v, bool):
+                return ""
+            if isinstance(raw_v, (int, float)):
+                f_v = _safe_float(raw_v, 0.0)
+                if str(raw_v).strip() == '':
+                    return ""
+                return int(f_v) if float(f_v).is_integer() else f_v
+            s_v = str(raw_v).strip()
+            if not s_v:
+                return ""
+            try:
+                f_v = float(s_v.replace(',', '.'))
+                return int(f_v) if f_v.is_integer() else f_v
+            except Exception:
+                return ""
 
         try:
             import openpyxl
@@ -353,6 +438,8 @@ class TtnApiMixin:
                 low_font = Font(name="Calibri", size=10, bold=True, color="B45309")
                 avail_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
                 avail_font = Font(name="Calibri", size=10, bold=True, color="16A34A")
+                neutral_fill = PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid")
+                neutral_font = Font(name="Calibri", size=10, bold=True, color="475569")
 
                 border_thin = Border(
                     left=Side(style='thin', color='E2E8F0'),
@@ -367,7 +454,12 @@ class TtnApiMixin:
                     bottom=Side(style='medium', color='CBD5E1'),
                 )
 
-                filter_note = "  |  Filter: Barang BKL Disembunyikan" if hide_bkl_bool else ""
+                filter_parts = []
+                if hide_bkl_bool:
+                    filter_parts.append("Barang BKL Disembunyikan")
+                if hide_service_bool:
+                    filter_parts.append("Item Jasa Disembunyikan")
+                filter_note = ("  |  Filter: " + ", ".join(filter_parts)) if filter_parts else ""
                 ws["A1"] = "LAPORAN PELACAKAN STOK BARANG TTN & BELANJA (TITAN / GROSIR 74)"
                 ws["A1"].font = title_font
                 ws["A2"] = f"Tanggal Laporan: {selected_date}  |  Item Diekspor: {len(items)} SKU{filter_note}  |  Sistem Analisa Pareto Toko OMI"
@@ -395,7 +487,8 @@ class TtnApiMixin:
 
                 headers = [
                     "No", "Kode PLU", "Nama Barang TTN", "Jenis Barang", "Kelas", "Status Stok",
-                    "Sisa Stok", "Qty Terjual", "PKM", "Harga Satuan (Rp)", "Total Omset (Rp)",
+                    "Sisa Stok", "Min Stok", "Safety Stock", "Saran Beli (Pcs)", "Saran Beli (Kemasan)",
+                    "Qty Terjual", "PKM", "Harga Satuan (Rp)", "Total Omset (Rp)",
                     "Qty Belanja (Isian)", "Realisasi / Catatan",
                 ]
                 header_row = 7
@@ -406,13 +499,37 @@ class TtnApiMixin:
                     c.alignment = Alignment(horizontal="center", vertical="center")
                     c.border = border_thin
 
+                status_excel_map = {
+                    'HABIS': ('HABIS (OOS)', oos_fill, oos_font),
+                    'DEFISIT': ('CEK BPB', oos_fill, oos_font),
+                    'MENIPIS': ('MENIPIS', low_fill, low_font),
+                    'TERSEDIA': ('TERSEDIA', avail_fill, avail_font),
+                    'KOSONG_PASIF': ('KOSONG PASIF', neutral_fill, neutral_font),
+                    'JASA': ('JASA (UNLIMITED)', neutral_fill, neutral_font),
+                }
+
                 row_start = 8
                 for idx, it in enumerate(items):
                     cur_row = row_start + idx
-                    stk_f = float(it.get('qty_stock', 0.0) or 0.0)
-                    is_oos = bool(it.get('is_oos', False)) or stk_f <= 0
-                    is_low = (not is_oos) and (bool(it.get('is_low_stock', False)) or stk_f <= low_thresh)
-                    status_label = "HABIS (OOS)" if is_oos else ("MENIPIS" if is_low else "TERSEDIA")
+                    p_raw = clean_plu_raw(it.get('plu'))
+                    p_norm = it.get('plu_norm') or normalize_plu(p_raw)
+                    simple = str(it.get('stock_status_simple') or '').strip().upper()
+                    if simple not in status_excel_map:
+                        stk_f = float(it.get('qty_stock', 0.0) or 0.0)
+                        if bool(it.get('is_ttn_service', False)):
+                            simple = 'JASA'
+                        elif stk_f < 0:
+                            simple = 'DEFISIT'
+                        elif bool(it.get('is_passive_empty', False)):
+                            simple = 'KOSONG_PASIF'
+                        elif bool(it.get('is_oos', False)) or stk_f <= 0:
+                            simple = 'HABIS'
+                        elif bool(it.get('is_low_stock', False)) or stk_f <= low_thresh:
+                            simple = 'MENIPIS'
+                        else:
+                            simple = 'TERSEDIA'
+
+                    status_label, st_fill, st_font = status_excel_map[simple]
                     jenis_barang = str(it.get('ttn_jenis') or it.get('category_label') or guess_ttn_jenis_barang(it.get('name', '')))
 
                     ws.cell(row=cur_row, column=1, value=idx + 1).alignment = Alignment(horizontal="center")
@@ -423,40 +540,57 @@ class TtnApiMixin:
 
                     st_cell = ws.cell(row=cur_row, column=6, value=status_label)
                     st_cell.alignment = Alignment(horizontal="center")
-                    if is_oos:
-                        st_cell.fill = oos_fill
-                        st_cell.font = oos_font
-                    elif is_low:
-                        st_cell.fill = low_fill
-                        st_cell.font = low_font
-                    else:
-                        st_cell.fill = avail_fill
-                        st_cell.font = avail_font
+                    st_cell.fill = st_fill
+                    st_cell.font = st_font
 
                     stk_cell = ws.cell(row=cur_row, column=7, value=float(it.get('qty_stock', 0.0) or 0.0))
                     stk_cell.number_format = '#,##0.0'
                     stk_cell.alignment = Alignment(horizontal="right")
 
-                    sold_cell = ws.cell(row=cur_row, column=8, value=float(it.get('qty_sold', 0.0) or 0.0))
+                    min_cell = ws.cell(row=cur_row, column=8, value=int(it.get('min_stock', 0) or 0))
+                    min_cell.number_format = '#,##0'
+                    min_cell.alignment = Alignment(horizontal="right")
+
+                    safe_cell = ws.cell(row=cur_row, column=9, value=int(it.get('safety_stock', 0) or 0))
+                    safe_cell.number_format = '#,##0'
+                    safe_cell.alignment = Alignment(horizontal="right")
+
+                    saran_pcs_cell = ws.cell(row=cur_row, column=10, value=int(it.get('saran_beli_pcs', 0) or 0))
+                    saran_pcs_cell.number_format = '#,##0'
+                    saran_pcs_cell.alignment = Alignment(horizontal="right")
+
+                    ws.cell(row=cur_row, column=11, value=str(it.get('saran_beli_label') or '')).alignment = Alignment(horizontal="center")
+
+                    sold_cell = ws.cell(row=cur_row, column=12, value=float(it.get('qty_sold', 0.0) or 0.0))
                     sold_cell.number_format = '#,##0.0'
                     sold_cell.alignment = Alignment(horizontal="right")
 
-                    pkm_cell = ws.cell(row=cur_row, column=9, value=float(it.get('pkm', 0.0) or 0.0))
+                    pkm_cell = ws.cell(row=cur_row, column=13, value=float(it.get('pkm', 0.0) or 0.0))
                     pkm_cell.number_format = '#,##0.0'
                     pkm_cell.alignment = Alignment(horizontal="right")
 
-                    price_cell = ws.cell(row=cur_row, column=10, value=float(it.get('unit_price', 0.0) or 0.0))
+                    price_cell = ws.cell(row=cur_row, column=14, value=float(it.get('unit_price', 0.0) or 0.0))
                     price_cell.number_format = '#,##0'
                     price_cell.alignment = Alignment(horizontal="right")
 
-                    sales_cell = ws.cell(row=cur_row, column=11, value=float(it.get('sales_amount', 0.0) or 0.0))
+                    sales_cell = ws.cell(row=cur_row, column=15, value=float(it.get('sales_amount', 0.0) or 0.0))
                     sales_cell.number_format = '#,##0'
                     sales_cell.alignment = Alignment(horizontal="right")
 
-                    ws.cell(row=cur_row, column=12, value="").alignment = Alignment(horizontal="center")
-                    ws.cell(row=cur_row, column=13, value="").alignment = Alignment(horizontal="left")
+                    qty_val = ""
+                    if p_raw in parsed_qty_raw:
+                        qty_val = _coerce_qty_override(parsed_qty_raw[p_raw])
+                    elif p_norm in parsed_qty_norm:
+                        qty_val = _coerce_qty_override(parsed_qty_norm[p_norm])
 
-                    for c in range(1, 14):
+                    qty_cell = ws.cell(row=cur_row, column=16, value=qty_val)
+                    qty_cell.alignment = Alignment(horizontal="center" if qty_val == "" else "right")
+                    if isinstance(qty_val, (int, float)):
+                        qty_cell.number_format = '#,##0' if isinstance(qty_val, int) else '#,##0.0'
+
+                    ws.cell(row=cur_row, column=17, value="").alignment = Alignment(horizontal="left")
+
+                    for c in range(1, 18):
                         ws.cell(row=cur_row, column=c).border = border_thin
 
                 for col in ws.columns:

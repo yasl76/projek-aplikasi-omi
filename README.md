@@ -1,6 +1,6 @@
 # Pareto Studio — Sistem Analisis Pareto & Order PB Indogrosir
 
-**Versi Saat Ini:** `v3.6.1` (Update 1-Klik dari GitHub Releases & Patch Offline dari Installer Dasar `v3.4`)  
+**Versi Saat Ini:** `v3.6.2` (Update 1-Klik dari GitHub Releases & Patch Offline dari Installer Dasar `v3.4`)  
 **Arsitektur:** Aplikasi Desktop Windows **100% Offline-First** (Python + PyWebView + SQLite Lokal, Zero CDN)
 
 Pareto Studio adalah aplikasi desktop analisis penjualan ritel, kontrol stok harian, audit planogram rak MODIS, dan penyusunan **Order Permintaan Barang (PB) Indogrosir** untuk operasional toko OMI/minimarket. Seluruh pemrosesan data dan penyimpanan database berjalan sepenuhnya secara lokal tanpa memerlukan koneksi internet.
@@ -14,7 +14,7 @@ Pareto Studio adalah aplikasi desktop analisis penjualan ritel, kontrol stok har
   - Menghitung kebutuhan order berdasarkan dua sumbu sekaligus: **kontribusi omzet (Kelas Pareto)** dan **kecepatan penjualan unit harian (`🔥 Super Fast` / `⚡ Fast Qty`)** agar barang cepat habis seperti air mineral dan mie instan tetap aman stoknya.
   - Dilengkapi filter khusus **BKL** (barang kirim langsung seperti Mr. Bread, Wall's, Yakult, Arnon), konversi estimasi **dus/slop/karton**, serta ekspor Excel dan ringkasan WhatsApp.
   - **Fitur Centang "Sudah Di-PB" (`v3.5.2`):** Auto-centang otomatis saat klik **`📋 Copy`** PLU, progres live **`✅ Sudah Di-PB: X / Y`**, filter **`Sembunyikan Sudah Di-PB`**, tombol **`Reset Centang`**, dan tersimpan permanen di SQLite per sesi LPP aktif.
-- **Pemantauan Stok Barang TTN:** Pelacakan stok harian barang TTN dari unggahan LPP/Pareto harian lengkap dengan status ketersediaan dan ekspor laporan.
+- **Pemantauan Stok Barang TTN (`v3.6.2`):** Pelacakan stok harian barang TTN dengan perhitungan **Safety Stock & Minimum Stock** berbasis 4 profil masa simpan (`Reguler`, `Buah Utuh`, `Buah Potong`, `Jasa`), kecepatan jual `0.65^k` lintas seluruh bulan penuh + *cold-start* 4-level barang baru, klasifikasi status (`Habis (OOS)`, `Cek BPB`, `Menipis`, `Tersedia`, `Kosong Pasif`, dan `Jasa/Unlimited` otomatis & manual 1-klik), konversi kemasan (`dus`/`pack`/`slop`/`box`) pada Saran Beli, modal detail/override per-SKU & Pengaturan Global TTN, serta **modal pratinjau Ekspor Excel** dengan isian `Qty Belanja`.
 - **Audit Rak & Planogram MODIS:** Membandingkan data Master MODIS per rak terhadap performa penjualan Pareto untuk mendeteksi barang kosong di rak, *dead stock*, dan rekomendasi penataan rak.
 - **Tren Penjualan Tahunan 12 Bulan:** Pencarian produk lintas periode dengan grafik tren penjualan bulanan.
 - **Update Langsung dari GitHub & Patch Offline 1-Klik (`v3.5.3`):** Pembaruan aplikasi di komputer toko kini bisa dicek dan diunduh langsung dari **GitHub Releases** lewat modal **Update Aplikasi → Cek Update dari GitHub → Unduh & Pasang** (saat ada Wi-Fi), atau tetap dipasang secara 100% offline via file `.zip` (`Pareto_Update_vX.Y.Z.zip`) tanpa install ulang `.exe`, tanpa menyentuh database toko, dan dilengkapi **Anti-Brick Auto-Rollback**.
@@ -85,7 +85,7 @@ Get-ChildItem frontend\js\*.js | ForEach-Object { node --check $_.FullName }
 ```powershell
 .\.venv\Scripts\python.exe build_patch.py
 ```
-Hasil paket akan tersimpan di `dist/Pareto_Update_v3.5.4.zip` dan siap dipasang di komputer toko melalui tombol **Update Aplikasi**.
+Hasil paket akan tersimpan di `dist/Pareto_Update_v3.6.2.zip` dan siap dipasang di komputer toko melalui tombol **Update Aplikasi**.
 
 ---
 

@@ -8,10 +8,12 @@ from src.db.categories import (
     get_product_category,
     get_ttn_bkl_override_map,
     get_ttn_jenis_map,
+    get_ttn_service_override_map,
     save_custom_product_categories_batch,
     save_custom_product_category,
     save_ttn_jenis_barang,
     set_ttn_bkl_override,
+    set_ttn_service_override,
 )
 from src.db.pb_settings import (
     DEFAULT_PB_SETTINGS,
@@ -136,6 +138,8 @@ __all__ = [
     'get_ttn_jenis_map',
     'get_ttn_bkl_override_map',
     'set_ttn_bkl_override',
+    'get_ttn_service_override_map',
+    'set_ttn_service_override',
     'get_product_category',
     'get_distinct_product_categories',
     # pb_settings

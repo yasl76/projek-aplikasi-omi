@@ -50,7 +50,7 @@ def _seed_sample_ttn_items():
         {
             "report_date": "2026-10-31",
             "plu": "7400502",
-            "name": "TITAN ES BATU HABIS",
+            "name": "TITAN EMPING HABIS",
             "qty_stock": 0,
             "qty_sold": 25,
             "unit_price": 8000,
@@ -128,8 +128,9 @@ def test_01_ttn_low_stock_threshold_default_and_persistence(isolated_db):
 def test_02_ttn_backend_three_status_classification_and_filters(isolated_db):
     _seed_sample_ttn_items()
     api = JsApi()
+    api.save_pb_settings({"ttn_stock_mode": "MANUAL", "ttn_low_stock_threshold": 3})
 
-    # Default threshold = 3, include BKL
+    # Default threshold = 3 (mode MANUAL), include BKL
     all_res = get_ttn_stock_tracking_data(report_date="2026-10-31", hide_bkl=False)
     assert all_res["success"] is True
     assert all_res["ttn_low_stock_threshold"] == 3
@@ -140,11 +141,11 @@ def test_02_ttn_backend_three_status_classification_and_filters(isolated_db):
     assert kpi["low_stock_sku"] == 3   # qty 1, 2 (Sari Roti), 3
     assert kpi["safe_stock_sku"] == 1  # qty 4
     # Invariant backward-compat
-    assert kpi["total_sku"] == kpi["in_stock_sku"] + kpi["oos_sku"]
+    assert kpi["total_sku"] == kpi["in_stock_sku"] + kpi["oos_sku"] + kpi.get("passive_oos_sku", 0)
     assert kpi["in_stock_sku"] == kpi["safe_stock_sku"] + kpi["low_stock_sku"]
 
     by_plu = {it["plu"]: it for it in all_res["items"]}
-    assert by_plu["7400501"]["stock_status_simple"] == "HABIS"
+    assert by_plu["7400501"]["stock_status_simple"] == "DEFISIT"
     assert by_plu["7400501"]["is_oos"] is True
     assert by_plu["7400501"]["is_low_stock"] is False
     assert by_plu["7400502"]["stock_status_simple"] == "HABIS"
@@ -163,7 +164,7 @@ def test_02_ttn_backend_three_status_classification_and_filters(isolated_db):
     assert non_bkl["kpi"]["low_stock_sku"] == 2
     assert non_bkl["kpi"]["safe_stock_sku"] == 1
 
-    # Filter MENIPIS, SAFE, AVAILABLE (legacy), OOS
+    # Filter MENIPIS, SAFE, AVAILABLE (v3.6.2: TERSEDIA only), OOS
     menipis_only = get_ttn_stock_tracking_data(report_date="2026-10-31", status_filter="MENIPIS", hide_bkl=True)
     assert {it["plu"] for it in menipis_only["items"]} == {"7400503", "7400504"}
 
@@ -171,7 +172,7 @@ def test_02_ttn_backend_three_status_classification_and_filters(isolated_db):
     assert {it["plu"] for it in safe_only["items"]} == {"7400505"}
 
     avail_legacy = get_ttn_stock_tracking_data(report_date="2026-10-31", status_filter="AVAILABLE", hide_bkl=True)
-    assert {it["plu"] for it in avail_legacy["items"]} == {"7400503", "7400504", "7400505"}
+    assert {it["plu"] for it in avail_legacy["items"]} == {"7400505"}
 
     oos_only = get_ttn_stock_tracking_data(report_date="2026-10-31", status_filter="OOS", hide_bkl=True)
     assert {it["plu"] for it in oos_only["items"]} == {"7400501", "7400502"}
@@ -187,6 +188,7 @@ def test_02_ttn_backend_three_status_classification_and_filters(isolated_db):
 def test_03_ttn_excel_export_shows_menipis_status_and_kpi(isolated_db, tmp_path):
     _seed_sample_ttn_items()
     api = JsApi()
+    api.save_pb_settings({"ttn_stock_mode": "MANUAL", "ttn_low_stock_threshold": 3})
     out_xlsx = str(tmp_path / "ttn_3status.xlsx")
     exp = api.export_ttn_stock_excel(
         report_date="2026-10-31",
@@ -207,6 +209,11 @@ def test_03_ttn_excel_export_shows_menipis_status_and_kpi(isolated_db, tmp_path)
         assert kpi_vals[2] == "2 SKU"
         assert kpi_vals[3] == "2 SKU"
 
+        table_headers = [ws.cell(row=7, column=c).value for c in range(1, 12)]
+        assert "Min Stok" in table_headers
+        assert "Safety Stock" in table_headers
+        assert "Saran Beli (Pcs)" in table_headers
+
         status_by_plu = {}
         fill_by_plu = {}
         for row_idx in range(8, 13):
@@ -215,7 +222,7 @@ def test_03_ttn_excel_export_shows_menipis_status_and_kpi(isolated_db, tmp_path)
             status_by_plu[plu] = st_cell.value
             fill_by_plu[plu] = str(st_cell.fill.start_color.rgb or "")
 
-        assert status_by_plu["7400501"] == "HABIS (OOS)"
+        assert status_by_plu["7400501"] == "CEK BPB"
         assert status_by_plu["7400502"] == "HABIS (OOS)"
         assert status_by_plu["7400503"] == "MENIPIS"
         assert status_by_plu["7400504"] == "MENIPIS"
@@ -223,6 +230,7 @@ def test_03_ttn_excel_export_shows_menipis_status_and_kpi(isolated_db, tmp_path)
         assert fill_by_plu["7400503"].endswith("FEF3C7")
         assert fill_by_plu["7400504"].endswith("FEF3C7")
         assert fill_by_plu["7400505"].endswith("DCFCE7")
+        assert fill_by_plu["7400501"].endswith("FEE2E2")
         assert fill_by_plu["7400502"].endswith("FEE2E2")
     finally:
         wb.close()
@@ -230,6 +238,7 @@ def test_03_ttn_excel_export_shows_menipis_status_and_kpi(isolated_db, tmp_path)
 
 def test_04_ttn_frontend_vm_three_statuses_threshold_and_quick_select(isolated_db):
     _seed_sample_ttn_items()
+    JsApi().save_pb_settings({"ttn_stock_mode": "MANUAL", "ttn_low_stock_threshold": 3})
     html_path = os.path.join(PROJECT_ROOT, "frontend", "index.html")
     with open(html_path, "r", encoding="utf-8") as f:
         html = f.read()
@@ -309,7 +318,7 @@ vm.runInContext(fs.readFileSync({json.dumps(ttn_js_path)}, 'utf8'), sandbox);
 
   const htmlAll = els['ttn-table-body'].innerHTML;
   if (htmlAll.includes('type="number"')) throw new Error('NUMBER_INPUT_IN_TTN_TBODY');
-  if (!htmlAll.includes('DEFISIT (-2)') || !htmlAll.includes('HABIS (OOS)') || !htmlAll.includes('MENIPIS') || !htmlAll.includes('TERSEDIA')) {{
+  if (!htmlAll.includes('DEFISIT (-2) · Cek BPB') || !htmlAll.includes('HABIS (OOS)') || !htmlAll.includes('MENIPIS') || !htmlAll.includes('TERSEDIA')) {{
     throw new Error('MISSING_STATUS_BADGE');
   }}
   // Cek urutan: HABIS -> MENIPIS (stok 1 sebelum stok 3) -> TERSEDIA

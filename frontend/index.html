@@ -507,7 +507,7 @@
             </div>
 
             <div class="flex-row" style="gap: 6px;">
-              <button class="btn btn-primary btn-sm" id="btn-ttn-export" onclick="exportTtnExcel()" title="Ekspor daftar belanja TTN tercentang ke berkas Microsoft Excel (.xlsx)">
+              <button class="btn btn-primary btn-sm" id="btn-ttn-export" onclick="openTtnExportPreviewModal()" title="Pratinjau &amp; ekspor daftar belanja TTN tercentang ke berkas Microsoft Excel (.xlsx)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 <span id="btn-ttn-export-label">Ekspor Excel TTN (0)</span>
               </button>
@@ -561,6 +561,7 @@
 
                   <select id="ttn-sort-select" class="select-input pb-sort-select-prominent" onchange="onTtnSortChange(this.value)" title="Pilih urutan tampilan tabel barang TTN (tersimpan otomatis &amp; ikut ke Ekspor Excel)">
                     <option value="STATUS_URGENCY" selected>🔴 Urut: Status (Habis → Menipis → Tersedia)</option>
+                    <option value="DAYS_LEFT_ASC">⏳ Urut: Sisa Hari Terpendek</option>
                     <option value="SALES_DESC">💰 Urut: Omzet Terbesar</option>
                     <option value="SALES_ASC">💰 Urut: Omzet Terkecil</option>
                     <option value="STOCK_ASC">📦 Urut: Sisa Stok Terkecil</option>
@@ -582,10 +583,20 @@
                 </div>
 
                 <div class="flex-row" style="gap: 8px; flex-wrap: wrap;">
-                  <label class="filter-checkbox-chip" title="Barang dengan sisa stok 1 sampai batas ini ditandai status Menipis (tersimpan otomatis)">
+                  <select id="ttn-stock-mode-select" class="select-input" onchange="onTtnStockModeChange(this.value)" title="Pilih perhitungan batas Menipis: Otomatis berbasis Laku/Hari &amp; Safety Stock, atau Manual (≤ X pcs)">
+                    <option value="AUTO" selected>🎯 Otomatis (Min/Aman)</option>
+                    <option value="MANUAL">✏️ Manual (≤ X pcs)</option>
+                  </select>
+
+                  <label id="ttn-low-threshold-chip" class="filter-checkbox-chip" title="Barang dengan sisa stok 1 sampai batas ini ditandai status Menipis pada mode Manual (tersimpan otomatis)">
                     <span>Menipis ≤</span>
                     <input type="number" id="ttn-low-threshold-input" class="ttn-threshold-input" min="1" max="50" step="1" value="3" onchange="onTtnLowThresholdChange(this.value)">
                     <span>pcs</span>
+                  </label>
+
+                  <label class="filter-checkbox-chip ttn-service-chip" title="Sembunyikan item Jasa / Non-Fisik (Es Batu, Air Panas, Top Up E-Money) dari tabel belanja">
+                    <input type="checkbox" id="ttn-hide-service" checked onchange="onTtnHideServiceChange(this.checked)">
+                    <span>🙈 Sembunyikan Jasa <span id="ttn-cnt-service" style="color: #64748B;">(0)</span></span>
                   </label>
 
                   <label class="filter-checkbox-chip ttn-bkl-chip" title="Sembunyikan barang BKL kiriman rutin (default: Sari Roti tiap Jumat) &amp; barang yang ditandai BKL">
@@ -1023,6 +1034,129 @@
 
       <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; border-top: 1px solid #F1F5F9; padding-top: 10px;">
         <button class="btn btn-secondary btn-sm" onclick="closeTtnHistoryModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ATURAN STOK & PENGATURAN GLOBAL TTN (v3.6.2) -->
+  <div id="ttn-stock-rule-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 540px; max-height: 88vh; overflow-y: auto;">
+      <div class="modal-header modal-header-bordered">
+        <div class="flex-row" style="gap: 10px;">
+          <div class="modal-icon-box modal-icon-emerald">🎯</div>
+          <div>
+            <div class="flex-row" style="gap: 6px;">
+              <span class="section-heading-lg" id="ttn-rule-modal-title">Aturan Min &amp; Safety Stock TTN</span>
+              <span class="badge badge-stable" id="ttn-rule-profile-badge">Reguler 7 hr</span>
+            </div>
+            <div class="section-subtext" id="ttn-rule-modal-sub">PLU: -</div>
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="closeTtnStockRuleModal()" title="Tutup Modal">✕</button>
+      </div>
+
+      <div id="ttn-rule-reason-text" class="pb-reason-callout" style="margin-top: 0;">
+        Memuat ringkasan perhitungan stok...
+      </div>
+
+      <div id="ttn-rule-stats-grid" class="pb-reason-stats-grid" style="margin-top: 0;"></div>
+
+      <div class="ttn-rule-override-box">
+        <div style="font-size: 11.5px; font-weight: 700; color: #0F172A; margin-bottom: 8px;">✏️ Override Manual Per-Barang (Opsional)</div>
+        <div class="pb-settings-grid-3">
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="ttn-rule-min-input">Min Stok Manual (pcs)</label>
+            <input type="number" id="ttn-rule-min-input" class="search-input" style="width: 100%;" min="0" max="9999" placeholder="Otomatis">
+          </div>
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="ttn-rule-safety-input">Safety Stock Manual (pcs)</label>
+            <input type="number" id="ttn-rule-safety-input" class="search-input" style="width: 100%;" min="0" max="9999" placeholder="Otomatis">
+          </div>
+          <div class="pb-setting-group">
+            <label class="pb-setting-label" for="ttn-rule-pack-input">Isi/Dus Manual (pcs)</label>
+            <input type="number" id="ttn-rule-pack-input" class="search-input" style="width: 100%;" min="0" max="500" placeholder="Otomatis">
+          </div>
+        </div>
+        <div style="font-size: 10.5px; color: #64748B; margin-top: 6px;" id="ttn-rule-pack-hint">
+          Kosongkan atau isi 0 untuk kembali otomatis mengikuti perhitungan toko.
+        </div>
+        <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ttn-rule-reset" onclick="resetTtnStockRuleOverride()">↺ Kembalikan Otomatis</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ttn-rule-save" onclick="saveTtnStockRuleOverride()">💾 Simpan Override</button>
+        </div>
+      </div>
+
+      <details class="ttn-rule-global-box" id="ttn-rule-global-details">
+        <summary class="ttn-rule-global-summary">⚙️ Pengaturan Global TTN (Safety &amp; Lead Days)</summary>
+        <div style="padding-top: 10px;">
+          <div class="pb-settings-grid-3">
+            <div class="pb-setting-group">
+              <label class="pb-setting-label" for="ttn-global-safety-days-input">Safety Reguler (Hari)</label>
+              <input type="number" id="ttn-global-safety-days-input" class="search-input" style="width: 100%;" min="3" max="21" step="1" value="7">
+            </div>
+            <div class="pb-setting-group">
+              <label class="pb-setting-label" for="ttn-global-lead-days-input">Lead Time (Hari)</label>
+              <input type="number" id="ttn-global-lead-days-input" class="search-input" style="width: 100%;" min="1" max="5" step="1" value="2">
+            </div>
+            <div class="pb-setting-group">
+              <label class="pb-setting-label" for="ttn-global-fruit-safety-days-input">Safety Buah Utuh (Hari)</label>
+              <input type="number" id="ttn-global-fruit-safety-days-input" class="search-input" style="width: 100%;" min="2" max="14" step="1" value="5">
+            </div>
+          </div>
+          <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-ttn-save-global" onclick="saveTtnGlobalSettings()">💾 Simpan Pengaturan Global</button>
+          </div>
+        </div>
+      </details>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #F1F5F9; padding-top: 10px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closeTtnStockRuleModal()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PRATINJAU EKSPOR EXCEL TTN (v3.6.2) -->
+  <div id="ttn-export-preview-modal" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog" style="width: 860px; max-height: 88vh;">
+      <div class="modal-header modal-header-bordered">
+        <div class="flex-row" style="gap: 10px;">
+          <div class="modal-icon-box modal-icon-emerald">📥</div>
+          <div>
+            <div class="section-heading-lg">Pratinjau Daftar Belanja TTN sebelum Ekspor Excel</div>
+            <div class="section-subtext" id="ttn-preview-sub">Periksa saran beli, isi Qty Belanja (opsional), atau hapus baris yang tidak jadi dibeli</div>
+          </div>
+        </div>
+        <button class="modal-close-btn" onclick="closeTtnExportPreviewModal()" title="Tutup Pratinjau">✕</button>
+      </div>
+
+      <div id="ttn-preview-summary" class="ttn-preview-summary"></div>
+
+      <div class="table-container" style="overflow-y: auto; max-height: 48vh; border: 1px solid #E2E8F0; border-radius: 8px;">
+        <table id="ttn-preview-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
+          <thead style="background: #F8FAFC; position: sticky; top: 0; z-index: 10;">
+            <tr>
+              <th style="width: 38px;" class="center">#</th>
+              <th>Nama Barang</th>
+              <th style="width: 115px;" class="center">Status</th>
+              <th style="width: 78px;" class="num">Sisa Stok</th>
+              <th style="width: 96px;" class="center">Min / Aman</th>
+              <th style="width: 155px;" class="num">Saran Beli</th>
+              <th style="width: 112px;" class="center">Qty Belanja</th>
+              <th style="width: 56px;" class="center">Hapus</th>
+            </tr>
+          </thead>
+          <tbody id="ttn-preview-table-body">
+            <tr><td colspan="8" class="center" style="padding: 24px; color: #94A3B8;">Memuat daftar belanja...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid #F1F5F9; padding-top: 10px; flex-wrap: wrap;">
+        <span style="font-size: 11px; color: #64748B;">Edit angka di kolom <strong>Qty Belanja</strong> akan langsung ditulis ke Excel (.xlsx).</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-ttn-preview-cancel" onclick="closeTtnExportPreviewModal()">Kembali Cek Tabel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ttn-preview-confirm" onclick="confirmTtnExportExcel()">📥 Simpan ke Excel (.xlsx)</button>
+        </div>
       </div>
     </div>
   </div>

@@ -189,7 +189,7 @@ class TestTTNStockTracking(unittest.TestCase):
             self.assertIn(key, kpi, f"Missing KPI key: {key}")
             
         if kpi['total_sku'] > 0:
-            self.assertEqual(kpi['total_sku'], kpi['in_stock_sku'] + kpi['oos_sku'])
+            self.assertEqual(kpi['total_sku'], kpi['in_stock_sku'] + kpi['oos_sku'] + kpi.get('passive_oos_sku', 0))
             expected_rate = round((kpi['oos_sku'] / kpi['total_sku']) * 100.0, 2)
             self.assertEqual(kpi['oos_rate_pct'], expected_rate)
 
@@ -198,12 +198,13 @@ class TestTTNStockTracking(unittest.TestCase):
         self.assertIsInstance(dates, list)
         self.assertGreater(len(dates), 0)
         
+        physical_plus_service = kpi['total_sku'] + kpi.get('service_sku', 0)
         summary = get_ttn_kpi_summary(dates[0])
-        self.assertEqual(summary['total_sku'], kpi['total_sku'])
+        self.assertEqual(summary['total_sku'], physical_plus_service)
         
         items_list = get_ttn_stock_items(report_date=dates[0])
         self.assertIsInstance(items_list, list)
-        self.assertEqual(len(items_list), kpi['total_sku'])
+        self.assertEqual(len(items_list), physical_plus_service)
 
     # --------------------------------------------------------------------------
     # 5. DATABASE ISOLATION ASSURANCE

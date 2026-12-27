@@ -25,6 +25,7 @@ VALID_PB_SORT_MODES = {
 
 VALID_TTN_SORT_MODES = {
     'STATUS_URGENCY',
+    'DAYS_LEFT_ASC',
     'SALES_DESC',
     'SALES_ASC',
     'STOCK_ASC',
@@ -49,6 +50,11 @@ DEFAULT_PB_SETTINGS: Dict[str, Any] = {
     'ttn_hide_bkl_default': True,
     'ttn_low_stock_threshold': 3,
     'ttn_default_sort': 'STATUS_URGENCY',
+    'ttn_stock_mode': 'AUTO',
+    'ttn_safety_days': 7,
+    'ttn_lead_days': 2,
+    'ttn_fruit_safety_days': 5,
+    'ttn_hide_service_default': True,
 }
 
 
@@ -59,7 +65,10 @@ def _coerce_setting_value(key: str, raw_val: Any) -> Any:
     if key == 'ttn_default_sort':
         s = str(raw_val or 'STATUS_URGENCY').strip().upper()
         return s if s in VALID_TTN_SORT_MODES else 'STATUS_URGENCY'
-    if key in ('smart_pack_rounding', 'ttn_hide_bkl_default'):
+    if key == 'ttn_stock_mode':
+        s = str(raw_val or 'AUTO').strip().upper()
+        return s if s in ('AUTO', 'MANUAL') else 'AUTO'
+    if key in ('smart_pack_rounding', 'ttn_hide_bkl_default', 'ttn_hide_service_default'):
         if isinstance(raw_val, bool):
             return raw_val
         s = str(raw_val or '').strip().lower()
@@ -67,6 +76,15 @@ def _coerce_setting_value(key: str, raw_val: Any) -> Any:
     if key == 'ttn_low_stock_threshold':
         iv = _safe_int(raw_val, int(DEFAULT_PB_SETTINGS[key]))
         return max(1, min(50, iv))
+    if key == 'ttn_safety_days':
+        v = _safe_float(raw_val, float(DEFAULT_PB_SETTINGS[key]))
+        return max(3.0, min(21.0, round(v, 1)))
+    if key == 'ttn_lead_days':
+        v = _safe_float(raw_val, float(DEFAULT_PB_SETTINGS[key]))
+        return max(1.0, min(5.0, round(v, 1)))
+    if key == 'ttn_fruit_safety_days':
+        v = _safe_float(raw_val, float(DEFAULT_PB_SETTINGS[key]))
+        return max(2.0, min(14.0, round(v, 1)))
     if key in (
         'target_days_super_fast', 'target_days_fast', 'target_days_regular',
         'buffer_days_super_fast', 'buffer_days_fast', 'buffer_days_regular',

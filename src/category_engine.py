@@ -779,6 +779,11 @@ TTN_JENIS_BARANG_OPTIONS: List[str] = [
 ]
 
 _TTN_JENIS_RULES: List[Tuple[str, List[re.Pattern]]] = [
+    ('Snack', [
+        re.compile(p, re.IGNORECASE) for p in (
+            r'\bPALETAS\b', r'\bSREEYA\b', r'\bAYAM\s+NANAS\b'
+        )
+    ]),
     ('Rokok', [
         re.compile(p, re.IGNORECASE) for p in (
             r'\bVEEVA\b', r'\bTEREA\b', r'\bBLENDS\b', r'\bIQOS\b', r'\bHEETS\b',
@@ -835,7 +840,7 @@ _TTN_JENIS_RULES: List[Tuple[str, List[re.Pattern]]] = [
     ]),
     ('ATK / Lainnya', [
         re.compile(p, re.IGNORECASE) for p in (
-            r'\bDOUBLE\s*TAPE\b', r'\bKENKO\b', r'\bJOYKO\b', r'\bLAKBAN\b', r'\bSOLASI\b', r'\bISOLASI\b'
+            r'\bPROTAPE\b', r'\bDOUBLE\s*TAPE\b', r'\bKENKO\b', r'\bJOYKO\b', r'\bLAKBAN\b', r'\bSOLASI\b', r'\bISOLASI\b'
         )
     ]),
     ('Buah & Fresh', [
@@ -847,13 +852,141 @@ _TTN_JENIS_RULES: List[Tuple[str, List[re.Pattern]]] = [
             r'\bDURIAN\b', r'\bNAGA\b', r'\bKIWI\b', r'\bLEMON\b', r'\bKURMA\b', r'\bSALAK\b',
             r'\bJAMBU\b', r'\bBUAH\b', r'\bSAYUR\b', r'\bCABAI\b', r'\bCABE\b', r'\bBAWANG\b',
             r'\bKENTANG\b', r'\bTOMAT\b', r'\bWORTEL\b', r'\bJAMUR\b', r'\bTAHU\b', r'\bTEMPE\b',
-            r'\bPROTAPE\b', r'\bTAPE\b', r'\bAYAM\b', r'\bDAGING\b', r'\bIKAN\b', r'\bUDANG\b',
+            r'\bAYAM\b', r'\bDAGING\b', r'\bIKAN\b', r'\bUDANG\b',
             r'\bFRESH\b', r'\bSALAD\b', r'\bJAGUNG\b', r'\bEDAMAME\b', r'\bSINGKONG\b', r'\bUBI\b',
             r'\bTOGE\b', r'\bTAUGE\b', r'\bTIMUN\b', r'\bKANGKUNG\b', r'\bBAYAM\b', r'\bSAWI\b',
             r'\bKOL\b', r'\bBROKOLI\b'
         )
     ]),
 ]
+
+_TTN_SERVICE_PATTERN = re.compile(
+    r'\b(?:ES\s*BATU|AIR\s*PANAS|TOP\s*UP|E-?MONEY)\b',
+    re.IGNORECASE,
+)
+
+
+def is_ttn_service_item(plu: Any = None, name: Any = '') -> bool:
+    """
+    Mengembalikan True jika item TTN merupakan item Jasa/Layanan non-fisik
+    (seperti Es Batu, Air Panas, Top Up E-Money) yang tidak memiliki stok fisik riil.
+    """
+    n_up = _safe_upper_str(name)
+    if not n_up:
+        return False
+    return bool(_TTN_SERVICE_PATTERN.search(n_up))
+
+
+_TTN_SHELF_REGULER_GUARD_RE = re.compile(
+    r'\b(?:'
+    r'PALETAS|PROTAPE|SREEYA|TELUR|TELOR|PUYUH|KANZLER|NUGGET|SOSIS|SAUSAGE|'
+    r'FRESTEA|FANTA|SPRITE|COCA|BEER|PRISTINE|ADES|GALON|TUSUK\s*GIGI|'
+    r'SAMBAL|CUKA|MAYONAIS|KALDU|NUTRIJELL?|TEREA|BLENDS'
+    r')\b',
+    re.IGNORECASE,
+)
+
+_TTN_SHELF_BUAH_POTONG_RE = re.compile(
+    r'\b(?:POTONG|SALAD|SLICE)\b',
+    re.IGNORECASE,
+)
+
+_TTN_SHELF_BUAH_UTUH_RE = re.compile(
+    r'\b(?:'
+    r'PISANG|PEPAYA|PAPAYA|SEMANGKA|MELON|NANAS|APEL|APPLE|JERUK|ORANGE|'
+    r'ANGGUR|GRAPE|PIR|PEAR|MANGGA|MANGO|ALPUKAT|KELENGKENG|STRAWBERRY|'
+    r'DURIAN|NAGA|KIWI|LEMON|KURMA|SALAK|JAMBU|BUAH|SAYUR|CABAI|CABE|'
+    r'BAWANG|KENTANG|TOMAT|WORTEL|JAMUR|TAHU|TEMPE|JAGUNG|EDAMAME|'
+    r'SINGKONG|UBI|TOGE|TAUGE|TIMUN|KANGKUNG|BAYAM|SAWI|KOL|BROKOLI'
+    r')\b',
+    re.IGNORECASE,
+)
+
+
+def classify_ttn_shelf_profile(
+    plu: Any = None,
+    name: Any = '',
+    ttn_jenis: Any = '',
+    is_service: bool = False,
+) -> str:
+    """
+    Mengklasifikasikan profil umur simpan / rak item TTN:
+    - 'JASA'        : Item jasa/layanan (tidak memiliki batas stok fisik)
+    - 'BUAH_POTONG' : Buah potong / salad / slice (umur simpan sangat pendek)
+    - 'BUAH_UTUH'   : Buah utuh & sayur segar (umur simpan pendek)
+    - 'REGULER'     : Barang TTN reguler / tahan lama / telur / olahan beku
+    """
+    if is_service or is_ttn_service_item(plu, name):
+        return 'JASA'
+
+    n_up = _safe_upper_str(name)
+    if not n_up:
+        return 'REGULER'
+
+    clean_name = re.sub(r'^(?:TITAN|TITA|TTN)\b[\s\-:]*', '', n_up).strip()
+    if not clean_name:
+        return 'REGULER'
+
+    if _TTN_SHELF_REGULER_GUARD_RE.search(clean_name):
+        return 'REGULER'
+    if _TTN_SHELF_BUAH_POTONG_RE.search(clean_name):
+        return 'BUAH_POTONG'
+    if _TTN_SHELF_BUAH_UTUH_RE.search(clean_name):
+        return 'BUAH_UTUH'
+    return 'REGULER'
+
+
+_TTN_PACK_GALON_RE = re.compile(r'\bGALON\b', re.IGNORECASE)
+_TTN_PACK_SPRITE_ZERO_RE = re.compile(r'\bSPRITE\s*ZERO\b', re.IGNORECASE)
+_TTN_PACK_DRINK_24_RE = re.compile(
+    r'\b(?:PRISTINE|ADES|BEER|FANTA|COCA[\s\-]*COLA|COLA\s*ZERO|SCHWEPPES)\b',
+    re.IGNORECASE,
+)
+_TTN_PACK_MILK_12_RE = re.compile(
+    r'\b(?:GREENFIELDS?|INDOMILK\s*950(?:\s*ML)?|OATSIDE|JERSEY\s*MILK)\b',
+    re.IGNORECASE,
+)
+_TTN_PACK_TEREA_RE = re.compile(r'\bTEREA\b', re.IGNORECASE)
+_TTN_PACK_TEREA_SLOP_RE = re.compile(r'\b(?:BLUE|PURPLE)\b', re.IGNORECASE)
+_TTN_PACK_PALETAS_RE = re.compile(r'\bPALETAS\b', re.IGNORECASE)
+_TTN_PACK_DUS_12_RE = re.compile(
+    r'\b(?:RAPIKA|STELLA|MINYAK\s*KITA|MINYAKITA)\b',
+    re.IGNORECASE,
+)
+_TTN_PACK_SHIN_RAMYUN_RE = re.compile(r'\bSHIN\s*RAMYUN\b', re.IGNORECASE)
+_TTN_PACK_HAPPY_DENT_RE = re.compile(r'\bHAPPY\s*DENT\b', re.IGNORECASE)
+
+
+def guess_ttn_pack_size(name: Any = '') -> Tuple[int, str]:
+    """
+    Mendeteksi ukuran kemasan grosir/dus/slop/box/pack standar untuk saran pembelian TTN.
+    Mengembalikan tuple (pack_size, pack_unit).
+    """
+    n_up = _safe_upper_str(name)
+    if not n_up:
+        return (1, 'pcs')
+
+    if _TTN_PACK_GALON_RE.search(n_up):
+        return (1, 'pcs')
+    if _TTN_PACK_SPRITE_ZERO_RE.search(n_up):
+        return (12, 'dus')
+    if _TTN_PACK_DRINK_24_RE.search(n_up):
+        return (24, 'dus')
+    if _TTN_PACK_MILK_12_RE.search(n_up):
+        return (12, 'dus')
+    if _TTN_PACK_TEREA_RE.search(n_up):
+        if _TTN_PACK_TEREA_SLOP_RE.search(n_up):
+            return (10, 'slop')
+        return (5, 'pack')
+    if _TTN_PACK_PALETAS_RE.search(n_up):
+        return (13, 'box')
+    if _TTN_PACK_DUS_12_RE.search(n_up):
+        return (12, 'dus')
+    if _TTN_PACK_SHIN_RAMYUN_RE.search(n_up):
+        return (5, 'pack')
+    if _TTN_PACK_HAPPY_DENT_RE.search(n_up):
+        return (15, 'box')
+    return (1, 'pcs')
 
 def guess_ttn_jenis_barang(name: Any) -> str:
     """

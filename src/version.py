@@ -6,17 +6,21 @@ Dipakai oleh main.py (hot-patch loader), src/updater.py, src/api.py, build_exe.p
 import re
 from typing import Tuple
 
-APP_VERSION = "3.6.1"
+APP_VERSION = "3.6.2"
 BASE_RUNTIME_VERSION = "3.4"
 GITHUB_REPO = "yasl76/projek-aplikasi-omi"
 APP_RELEASE_NOTES = (
-    "Pareto Studio v3.6.1: (1) 3 Status Stok sederhana di Tab Barang TTN (Tersedia, Menipis, Habis) "
-    "dengan 4 kartu KPI ringkas, pill filter Menipis, tombol Pilih Menipis, batas Menipis <= 3 pcs yang "
-    "bisa diatur (1-50 pcs) & tersimpan otomatis, serta penandaan warna kuning di modal riwayat & Ekspor Excel TTN, "
-    "(2) Fitur Urutkan (Sort By) lengkap di Tab Barang TTN (Status Stok, Omzet Terbesar/Terkecil, Sisa Stok "
-    "Terkecil/Terbesar, Terjual Terbanyak/Tersedikit, Kelompok Jenis Barang, Kelas Pareto, Nama A-Z/Z-A) "
-    "melalui dropdown maupun klik langsung judul kolom tabel, tersimpan otomatis di SQLite, dan urutan "
-    "otomatis ikut terbawa ke Ekspor Excel TTN, serta toolbar Tab TTN 2 baris yang lebih rapi "
+    "Pareto Studio v3.6.2: Pembaruan besar Tab Barang TTN — "
+    "(1) Perhitungan Safety Stock & Minimum Stock otomatis berbasis 4 profil masa simpan (Reguler 7 hr, Buah Utuh 5 hr, "
+    "Buah Potong 2 hr, serta tier Lambat & Mati dengan invarian 0 < Min < Safety) plus opsi mode Manual, "
+    "(2) Klasifikasi status stok akurat: Habis (OOS), Defisit / Cek BPB, Menipis, Tersedia, Kosong Pasif, serta "
+    "Jasa/Unlimited otomatis (Es Batu, Air Panas, Top Up E-Money) & override manual 1-klik yang dipisahkan dari KPI fisik, "
+    "(3) Kecepatan laku 0.65^k lintas seluruh bulan penuh dengan penjaga outlier median, pembobotan snapshot dinamis + "
+    "spike shift, koreksi hari kosong OOS (maks +35%), dan cold-start 4-level barang baru, "
+    "(4) Konversi kemasan dus/pack/slop/box otomatis pada Saran Beli (Min/Safety tetap dalam pcs) serta perbaikan salah kategori "
+    "(Paletas, Ayam Nanas Sreeya, Protape), dan "
+    "(5) Modal detail/override per-SKU & Pengaturan Global TTN (#ttn-stock-rule-modal), urutan Sisa Hari Terpendek, "
+    "serta modal pratinjau Ekspor Excel (#ttn-export-preview-modal) dengan isian Qty Belanja "
     "(melengkapi 5 Mode Sorting PB, Sembunyikan BKL Sari Roti, Centang 'Sudah Di-PB', Mode Offline, dan Update 1-Klik GitHub)."
 )
 

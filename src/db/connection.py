@@ -792,6 +792,8 @@ def init_db():
             cursor.execute("ALTER TABLE custom_product_categories ADD COLUMN ttn_jenis TEXT DEFAULT ''")
         if 'is_ttn_bkl' not in custom_cat_cols:
             cursor.execute("ALTER TABLE custom_product_categories ADD COLUMN is_ttn_bkl INTEGER DEFAULT NULL")
+        if 'is_ttn_service' not in custom_cat_cols:
+            cursor.execute("ALTER TABLE custom_product_categories ADD COLUMN is_ttn_service INTEGER DEFAULT NULL")
         cursor.execute(
             "UPDATE custom_product_categories SET plu_norm = NORM_PLU(plu) WHERE plu_norm IS NULL OR plu_norm = ''"
         )

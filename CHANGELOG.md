@@ -4,6 +4,33 @@ Semua perubahan penting pada proyek **Pareto Studio** didokumentasikan di file i
 
 ---
 
+## [3.6.2] — 2026-12-27
+
+Pembaruan menyeluruh mesin stok **Tab Barang TTN (Titan / Grosir 74)**: perhitungan **Safety Stock & Minimum Stock dinamis**, klasifikasi status **OOS / Defisit (Cek BPB) / Menipis / Tersedia / Kosong Pasif / Jasa (Unlimited)**, kecepatan laku lintas seluruh bulan penuh (`0.65^k`) + *cold-start* 4-level barang baru, konversi kemasan pada **Saran Beli**, modal detail/override, serta **modal pratinjau Ekspor Excel** sebelum mengunduh `.xlsx`.
+
+### Ditambahkan (Fitur Baru)
+- **4 Profil Masa Simpan & Klasifikasi Status TTN (`src/category_engine.py`, `src/db/categories.py`, `src/db/connection.py`, `src/db/ttn.py`):**
+  - Menambahkan `classify_ttn_shelf_profile()` untuk membedakan profil **Reguler** (`min = lead + 1` = 3 hr, `safety = 7` hr), **Buah Utuh** (`min = 2` hr, `safety = 5` hr), **Buah Potong** (`min = 1` hr, `safety = 2` hr), dan **Jasa** (`0/0`), serta tier kecepatan **Aktif / Lambat / Mati** yang menjaga invarian ketat `0 < min_stock < safety_stock` pada semua barang fisik aktif.
+  - Menambahkan deteksi otomatis barang **Jasa (Unlimited)** (`is_ttn_service_item()`: Es Batu, Air Panas, Top Up E-Money) beserta kolom SQLite `custom_product_categories.is_ttn_service` dan tombol **override manual 1-klik (`♾️ Jasa` / `+ Jasa`)**. Barang Jasa selalu dipisahkan dari metrik KPI fisik.
+  - Memperluas status stok menjadi **Habis (OOS)**, **Defisit (`⚠️ Cek BPB` untuk stok minus)**, **Menipis**, **Tersedia**, **Kosong Pasif** (stok 0 pada barang mati, tidak memicu alarm OOS), dan **♾️ Jasa (Unlimited)**, dilengkapi saklar mode **`🎯 Otomatis (Min/Aman)`** ↔ **`✏️ Manual (≤ X pcs)`**.
+- **Kecepatan Laku `0.65^k` Lintas Bulan, *Cold-Start* 4-Level, & Konversi Kemasan (`src/db/ttn.py`, `src/category_engine.py`, `src/db/pb_settings.py`):**
+  - Menghitung `Laku/Hari` dari **seluruh periode `MONTHLY_FULL`** dengan peluruhan bobot `0.65^k`, penjaga *outlier* median (`> 2.5×` dipangkas ke `2.0×`), pembobotan hari *snapshot* dinamis + *spike shift* (`75/25` bila hari ≥ 7 dan `mtd > 1.5× hist`), serta koreksi hari kosong OOS (dibatasi maksimal `+35%`).
+  - Menambahkan estimasi **Cold-Start 4-Level** yang dikunci khusus untuk SKU baru (belum pernah tercatat di periode `MONTHLY_FULL` maupun sebelum awal bulan) agar barang mati lama tidak salah ditandai sebagai barang baru.
+  - Menambahkan `guess_ttn_pack_size()` untuk konversi kemasan (`dus`, `pack`, `slop`, `box`) **hanya pada `Saran Beli`** (Pristine/Ades/Fanta/Coca-Cola 24 dus, Greenfield/Oatside/Rapika/Minyakita 12 dus, Terea 5 pack / 10 slop, Paletas 13 box, Shin Ramyun 5 pack, Happy Dent 15 box; Galon tetap `pcs`), sementara `Min Stok` & `Safety Stock` tetap konsisten dalam `pcs`.
+  - Menambahkan kunci pengaturan persisten di `pb_settings` (`ttn_stock_mode`, `ttn_safety_days`, `ttn_lead_days`, `ttn_fruit_safety_days`, `ttn_hide_service_default`) serta opsi urutan **`⏳ Urut: Sisa Hari Terpendek` (`DAYS_LEFT_ASC`)**.
+- **Modal Detail/Override & Modal Pratinjau Ekspor Excel (`frontend/index.html`, `frontend/js/ttn.js`, `frontend/css/views.css`, `src/api_modules/ttn_api.py`):**
+  - Mempertahankan struktur **`#ttn-table` 12 kolom** dan **0 CDN** sambil menambahkan sub-baris klik `Min · Aman` + sisa hari pada kolom `Sisa Stok` dan pill `♾️ Jasa` pada nama barang.
+  - Menambahkan **`#ttn-stock-rule-modal`** untuk penjelasan bahasa sehari-hari per barang, *override* manual per-SKU (`Min Stok`, `Safety Stock`, `Isi/Dus`), serta **Pengaturan Global TTN**.
+  - Menambahkan **`#ttn-export-preview-modal`** saat menekan **Ekspor Excel**: menampilkan ringkasan pilihan, input **`Qty Belanja`** yang dapat diedit per baris, tombol hapus baris (`✕`) yang tersinkron langsung ke centang tabel utama tanpa menghilangkan editan baris lain, serta kolom baru `Min Stok`, `Safety Stock`, `Saran Beli (Pcs)`, `Saran Beli (Kemasan)`, dan `Qty Belanja (Isian)` di file `.xlsx`.
+- **Suite Pengujian & Backtest (`tests/test_v362_ttn_safety_min_oos.py`):**
+  - Menambahkan pengujian otomatis menyeluruh untuk klasifikasi, rumus `0.65^k`, *cold-start* 4-level, konversi kemasan, `DAYS_LEFT_ASC`, Ekspor Excel, serta verifikasi runtime Node VM (`#ttn-table` 12 kolom, 0 CDN, modal rule/override, dan modal pratinjau ekspor).
+
+### Diperbaiki
+- **Klasifikasi Jenis Barang TTN (`src/category_engine.py`):** Memperbaiki aturan `guess_ttn_jenis_barang()` sehingga **`PALETAS`** dan **`AYAM NANAS SREEYA`** masuk kategori **`Snack`** (tidak salah terbaca sebagai Buah/Susu/Minuman) dan **`PROTAPE`** masuk **`ATK / Lainnya`**, serta memastikan telur diarahkan ke profil masa simpan **`REGULER`**.
+- **Ketahanan Snapshot & Filter Status (`src/db/ttn.py`, `frontend/js/ttn.js`):** Melewati *snapshot* korup/nol massal pada perhitungan MTD, menjaga `status_filter` dan pemilihan awal otomatis agar barang `JASA` dan `KOSONG_PASIF` tidak bercampur ke OOS/Menipis, serta menyelaraskan badge **Modal Riwayat Stok** dengan mode `AUTO`/`MANUAL`.
+
+---
+
 ## [3.6.1] — 2026-12-26
 
 Pembaruan khusus untuk kenyamanan pemantauan & rekap belanja **Tab Barang TTN (Titan / Grosir 74)**: pembagian **3 status stok yang jelas (`Tersedia`, `Menipis`, `Habis`)** serta **fitur Urutkan (*Sort By*)** lengkap lewat dropdown maupun klik langsung judul kolom tabel.
